@@ -123,8 +123,18 @@ async function handleUpload(req: Request, env: Env, ctx: ExecutionContext): Prom
   const origin = new URL(req.url).origin;
   if (!existing?.notified) {
     ctx.waitUntil((async () => {
-      if (await notify(env, { id, coverage: map.coverage }, map.png, origin))
-        await env.DB.prepare('UPDATE runs SET notified = 1 WHERE id = ?').bind(id).run();
+      // ntfy.sh can rate-limit shared Cloudflare IPs; retry a few times.
+      for (const wait of [0, 2000, 6000]) {
+        if (wait) await new Promise((r) => setTimeout(r, wait));
+        try {
+          if (await notify(env, { id, coverage: map.coverage }, map.png, origin)) {
+            await env.DB.prepare('UPDATE runs SET notified = 1 WHERE id = ?').bind(id).run();
+            return;
+          }
+        } catch (e) {
+          console.error('ntfy error', String(e));
+        }
+      }
     })());
   }
   ctx.waitUntil(env.DB.prepare(
