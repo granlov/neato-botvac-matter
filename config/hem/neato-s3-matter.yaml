@@ -1,0 +1,147 @@
+# Neato Botvac Connected (gen2) + XIAO ESP32S3: fang och Matter i samma firmware.
+# Apple Hem ser roboten som en riktig dammsugare (Matter Robotic Vacuum Cleaner).
+# Bygger på neato-s3.yaml (fang, stift, wifi) och lägger till Matter ovanpå.
+packages:
+  base: !include neato-s3.yaml
+
+esp32:
+  framework:
+    sdkconfig_options:
+      # esp-matter länkar bara in OperationalState::Instance-limmet när den här
+      # generella flaggan är satt, trots att RVC Operational State behöver det.
+      CONFIG_SUPPORT_OPERATIONAL_STATE_CLUSTER: y
+
+external_components:
+  - source: github://DavidvtWout/esphome-matter@5365403b5dd47994ba4af299452de2884f5a4b28
+    components: [matter]
+  - source:
+      type: local
+      path: ../../components
+    components: [neato_matter]
+
+network:
+  enable_ipv6: true
+
+matter:
+  vendor_name: "Hemma"
+  product_name: "Neato Botvac"
+  endpoints:
+    1:
+      robotic_vacuum_cleaner:
+      clusters:
+        rvc_clean_mode:
+
+# Apple Hem -> roboten (samma kommandon som fangs egna knappar).
+neato_matter:
+  id: rvc
+  endpoint: 1
+  on_start:
+    - uart.write: "Clean House \n"
+  on_stop:
+    - uart.write: "SetButton start \n"
+    - delay: 1250ms
+    - uart.write: "SetButton soft \n"
+  on_pause:
+    - uart.write: "SetButton start \n"
+  on_resume:
+    - uart.write: "SetButton start \n"
+  on_go_home:
+    # Gen2 saknar "åk till laddstationen" i fang; "tillbaka till start" är
+    # närmast tills vi har lagt till en riktig docka-rutin.
+    - uart.write: "SetButton down \n"
+    - delay: 1250ms
+    - uart.write: "SetButton soft \n"
+  on_clean_mode:
+    - if:
+        condition:
+          lambda: 'return mode == "eco";'
+        then:
+          - switch.turn_on: ecoMode
+        else:
+          - switch.turn_off: ecoMode
+
+# Roboten -> Apple Hem.
+switch:
+  - id: !extend ecoMode
+    on_turn_on:
+      - neato_matter.set_clean_mode:
+          mode: eco
+    on_turn_off:
+      - neato_matter.set_clean_mode:
+          mode: turbo
+
+binary_sensor:
+  - id: !extend chargerChargingActive
+    on_press:
+      - neato_matter.set_state:
+          state: charging
+    on_release:
+      - if:
+          condition:
+            binary_sensor.is_on: chargerExtPwrPresent
+          then:
+            - neato_matter.set_state:
+                state: docked
+  - id: !extend chargerExtPwrPresent
+    on_press:
+      - if:
+          condition:
+            binary_sensor.is_on: chargerChargingActive
+          then:
+            - neato_matter.set_state:
+                state: charging
+          else:
+            - neato_matter.set_state:
+                state: docked
+
+text_sensor:
+  - id: !extend robotError
+    on_value:
+      - lambda: |-
+          std::string e = x;
+          for (auto &c : e) c = tolower(c);
+          using esphome::neato_matter::RvcError;
+          RvcError err;
+          if (e.empty() || e.find("no error") != std::string::npos) err = RvcError::NONE;
+          else if (e.find("stuck") != std::string::npos || e.find("wheel") != std::string::npos ||
+                   e.find("brush") != std::string::npos || e.find("bumper") != std::string::npos)
+            err = RvcError::STUCK;
+          else if (e.find("bin") != std::string::npos && e.find("full") != std::string::npos)
+            err = RvcError::DUST_BIN_FULL;
+          else if (e.find("bin") != std::string::npos)
+            err = RvcError::DUST_BIN_MISSING;
+          else if (e.find("base") != std::string::npos || e.find("dock") != std::string::npos)
+            err = RvcError::FAILED_TO_FIND_DOCK;
+          else err = RvcError::UNABLE_TO_COMPLETE;
+          id(rvc).report_error(err);
+  - platform: matter
+    qr_code:
+      name: "Matter QR-kod"
+    manual_pairing_code:
+      name: "Matter parkopplingskod"
+
+# Simulering för att testa Apple Hem innan roboten är inkopplad.
+button:
+  - platform: template
+    name: "Test: fastnat"
+    entity_category: diagnostic
+    on_press:
+      - neato_matter.report_error:
+          error: stuck
+  - platform: template
+    name: "Test: dammbehållaren full"
+    entity_category: diagnostic
+    on_press:
+      - neato_matter.report_error:
+          error: dust_bin_full
+  - platform: template
+    name: "Test: fel åtgärdat"
+    entity_category: diagnostic
+    on_press:
+      - neato_matter.report_error:
+          error: none
+  - platform: template
+    name: "Matter: fabriksåterställ"
+    entity_category: diagnostic
+    on_press:
+      - matter.factory_reset:

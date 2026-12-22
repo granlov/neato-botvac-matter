@@ -30,6 +30,8 @@ network:
   enable_ipv6: true
 
 wifi:
+  # Små kort utan bra antenn får 'Auth Expired' på full effekt (se neato-s3.yaml).
+  output_power: 8.5dB
   networks:
     - ssid: !secret wifi_main_ssid
       password: !secret wifi_main_password
