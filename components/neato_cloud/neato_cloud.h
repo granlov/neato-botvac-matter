@@ -1,0 +1,73 @@
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <mutex>
+#include <string>
+
+#include "esphome/components/text_sensor/text_sensor.h"
+#include "esphome/core/component.h"
+
+#include <esp_https_server.h>
+
+namespace esphome::neato_cloud {
+
+// One upload waiting to be forwarded to the Worker.
+struct PendingUpload {
+  uint8_t *data{nullptr};
+  size_t size{0};
+  std::string serial;
+  std::string job;
+  bool is_map{false};
+};
+
+class NeatoCloud : public Component {
+ public:
+  void setup() override;
+  void loop() override;
+  void dump_config() override;
+  float get_setup_priority() const override { return setup_priority::AFTER_CONNECTION; }
+
+  void set_upload_url(const std::string &url) { this->upload_url_ = url; }
+  void set_device_token(const std::string &token) { this->device_token_ = token; }
+  void set_certificate(const std::string &pem) { this->certificate_ = pem; }
+  void set_private_key(const std::string &pem) { this->private_key_ = pem; }
+  void set_port(uint16_t port) { this->port_ = port; }
+  void set_max_upload(size_t bytes) { this->max_upload_ = bytes; }
+  void set_status_sensor(text_sensor::TextSensor *s) { this->status_sensor_ = s; }
+  void set_last_request_sensor(text_sensor::TextSensor *s) { this->last_request_sensor_ = s; }
+
+ protected:
+  static esp_err_t handle_request_(httpd_req_t *req);
+  esp_err_t handle_(httpd_req_t *req);
+  esp_err_t handle_s3_upload_(httpd_req_t *req, const std::string &content_type, uint8_t *body, size_t len);
+  static void forward_task_(void *arg);
+  bool forward_(const PendingUpload &up);
+
+  // Thread-safe hand-off from the server/forward tasks to the main loop.
+  void set_status_(const std::string &s);
+  void note_request_(const std::string &s);
+
+  std::string upload_url_;
+  std::string device_token_;
+  std::string certificate_;
+  std::string private_key_;
+  uint16_t port_{443};
+  size_t max_upload_{4 * 1024 * 1024};
+  httpd_handle_t server_{nullptr};
+
+  std::mutex lock_;
+  PendingUpload pending_;          // guarded by lock_
+  std::string next_status_;        // guarded by lock_
+  std::string next_last_request_;  // guarded by lock_
+  bool has_status_{false}, has_last_request_{false};
+  TaskHandle_t forward_task_handle_{nullptr};
+
+  std::atomic<uint32_t> requests_{0};
+  std::atomic<uint32_t> maps_forwarded_{0};
+
+  text_sensor::TextSensor *status_sensor_{nullptr};
+  text_sensor::TextSensor *last_request_sensor_{nullptr};
+};
+
+}  // namespace esphome::neato_cloud

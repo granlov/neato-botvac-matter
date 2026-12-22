@@ -10,7 +10,7 @@ external_components:
   - source:
       type: local
       path: ../../components
-    components: [neato_matter]
+    components: [neato_matter, neato_cloud]
 
 network:
   enable_ipv6: true
@@ -35,6 +35,18 @@ matter:
                 lambda: 'return value > 0;'
               then:
                 - uart.write: "PlaySound SoundId 2 \n"
+
+# Robotens egen karta: ESP32:n svarar i stället för Neatos moln (kräver att
+# routern pekar *.neatocloud.com hit) och skickar kartan vidare till Cloudflare.
+neato_cloud:
+  upload_url: https://dammsugaren.granlov.workers.dev/api/upload
+  device_token: !secret dammsugaren_token
+  certificate: certs/neatocloud.crt
+  private_key: certs/neatocloud.key
+  status:
+    name: "Kartor"
+  last_request:
+    name: "Robotens senaste molnanrop"
 
 # Apple Hem -> roboten (samma kommandon som fangs egna knappar).
 neato_matter:

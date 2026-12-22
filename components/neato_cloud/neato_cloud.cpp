@@ -1,0 +1,408 @@
+#include "neato_cloud.h"
+
+#include <cstring>
+#include <ctime>
+
+#include "esphome/core/log.h"
+
+#include <esp_crt_bundle.h>
+#include <esp_heap_caps.h>
+#include <esp_http_client.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+
+namespace esphome::neato_cloud {
+
+static const char *const TAG = "neato_cloud";
+
+static constexpr const char *ACCEPT_BEEHIVE = "application/vnd.neato.beehive.v1+json";
+static constexpr const char *ACCEPT_NUCLEO = "application/vnd.neato.cometa.v1";
+static constexpr size_t MAX_SMALL_BODY = 16 * 1024;
+
+static uint8_t *alloc_buffer(size_t n) {
+  // Prefer PSRAM: uploads can be a few hundred kB.
+  auto *p = static_cast<uint8_t *>(heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  if (p == nullptr)
+    p = static_cast<uint8_t *>(heap_caps_malloc(n, MALLOC_CAP_8BIT));
+  return p;
+}
+
+static std::string header(httpd_req_t *req, const char *name, size_t max = 256) {
+  size_t len = httpd_req_get_hdr_value_len(req, name);
+  if (len == 0 || len > max)
+    return "";
+  std::string v(len + 1, '\0');
+  if (httpd_req_get_hdr_value_str(req, name, v.data(), v.size()) != ESP_OK)
+    return "";
+  v.resize(len);
+  return v;
+}
+
+// "NEATOBOT <serial>:<signature>" -> serial. Only the serial is ever logged.
+static std::string robot_serial(httpd_req_t *req) {
+  std::string auth = header(req, "Authorization", 512);
+  const std::string prefix = "NEATOBOT ";
+  if (auth.rfind(prefix, 0) != 0)
+    return "";
+  auto colon = auth.find(':', prefix.size());
+  std::string serial = auth.substr(prefix.size(), colon == std::string::npos ? std::string::npos : colon - prefix.size());
+  if (serial.size() > 64)
+    serial.resize(64);
+  return serial;
+}
+
+// Very small JSON string lookup: "key":"value". Enough for group_id.
+static std::string json_string(const std::string &body, const char *key) {
+  std::string needle = std::string("\"") + key + "\"";
+  auto k = body.find(needle);
+  if (k == std::string::npos)
+    return "";
+  auto q1 = body.find('"', body.find(':', k + needle.size()) + 1);
+  auto q2 = q1 == std::string::npos ? q1 : body.find('"', q1 + 1);
+  if (q2 == std::string::npos)
+    return "";
+  return body.substr(q1 + 1, q2 - q1 - 1);
+}
+
+static bool safe_token(const std::string &s) {
+  if (s.empty() || s.size() > 128)
+    return false;
+  for (char c : s)
+    if (!(isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.'))
+      return false;
+  return true;
+}
+
+static esp_err_t send(httpd_req_t *req, const char *status, const std::string &body) {
+  httpd_resp_set_status(req, status);
+  httpd_resp_set_type(req, "application/json");
+  return httpd_resp_send(req, body.data(), body.size());
+}
+
+void NeatoCloud::setup() {
+  httpd_ssl_config_t conf = HTTPD_SSL_CONFIG_DEFAULT();
+  conf.servercert = reinterpret_cast<const uint8_t *>(this->certificate_.c_str());
+  conf.servercert_len = this->certificate_.size() + 1;
+  conf.prvtkey_pem = reinterpret_cast<const uint8_t *>(this->private_key_.c_str());
+  conf.prvtkey_len = this->private_key_.size() + 1;
+  conf.port_secure = this->port_;
+  conf.httpd.ctrl_port = 32790;  // ESPHome's web server uses the default one
+  conf.httpd.max_open_sockets = 3;
+  conf.httpd.stack_size = 8192;
+  conf.httpd.uri_match_fn = httpd_uri_match_wildcard;
+  conf.httpd.lru_purge_enable = true;
+
+  if (httpd_ssl_start(&this->server_, &conf) != ESP_OK) {
+    ESP_LOGE(TAG, "Could not start the HTTPS server on port %u", this->port_);
+    this->mark_failed();
+    return;
+  }
+  for (auto method : {HTTP_GET, HTTP_POST, HTTP_PUT, HTTP_DELETE}) {
+    httpd_uri_t uri{};
+    uri.uri = "/*";
+    uri.method = method;
+    uri.handler = &NeatoCloud::handle_request_;
+    uri.user_ctx = this;
+    httpd_register_uri_handler(this->server_, &uri);
+  }
+  xTaskCreate(&NeatoCloud::forward_task_, "neato_fwd", 8192, this, 5, &this->forward_task_handle_);
+  this->set_status_("Väntar på roboten");
+}
+
+void NeatoCloud::loop() {
+  std::string status, last;
+  bool new_status = false, new_last = false;
+  {
+    std::lock_guard<std::mutex> g(this->lock_);
+    if (this->has_status_) { status.swap(this->next_status_); this->has_status_ = false; new_status = true; }
+    if (this->has_last_request_) { last.swap(this->next_last_request_); this->has_last_request_ = false; new_last = true; }
+  }
+  if (new_status) {
+    ESP_LOGI(TAG, "%s", status.c_str());
+    if (this->status_sensor_ != nullptr)
+      this->status_sensor_->publish_state(status);
+  }
+  if (new_last && this->last_request_sensor_ != nullptr)
+    this->last_request_sensor_->publish_state(last);
+}
+
+void NeatoCloud::set_status_(const std::string &s) {
+  std::lock_guard<std::mutex> g(this->lock_);
+  this->next_status_ = s;
+  this->has_status_ = true;
+}
+
+void NeatoCloud::note_request_(const std::string &s) {
+  ESP_LOGD(TAG, "%s", s.c_str());
+  std::lock_guard<std::mutex> g(this->lock_);
+  this->next_last_request_ = s;
+  this->has_last_request_ = true;
+}
+
+esp_err_t NeatoCloud::handle_request_(httpd_req_t *req) {
+  return static_cast<NeatoCloud *>(req->user_ctx)->handle_(req);
+}
+
+esp_err_t NeatoCloud::handle_(httpd_req_t *req) {
+  this->requests_++;
+  const char *method = http_method_str(static_cast<http_method>(req->method));
+  std::string uri = req->uri;
+  if (uri.size() > 160)
+    uri.resize(160);
+  std::string accept = header(req, "Accept");
+  std::string content_type = header(req, "Content-Type", 512);
+  std::string serial = robot_serial(req);
+  const bool beehive = accept == ACCEPT_BEEHIVE;
+  const bool nucleo = accept == ACCEPT_NUCLEO;
+
+  // Read the body. Large bodies go to PSRAM; anything above the limit is refused.
+  size_t len = req->content_len;
+  if (len > this->max_upload_) {
+    this->note_request_(std::string(method) + " " + uri + " refused, " + std::to_string(len) + " bytes");
+    return send(req, "413 Payload Too Large", "{}");
+  }
+  uint8_t *body = nullptr;
+  if (len > 0) {
+    body = alloc_buffer(len + 1);
+    if (body == nullptr)
+      return send(req, "500 Internal Server Error", "{}");
+    size_t got = 0;
+    while (got < len) {
+      int r = httpd_req_recv(req, reinterpret_cast<char *>(body) + got, len - got);
+      if (r == HTTPD_SOCK_ERR_TIMEOUT)
+        continue;
+      if (r <= 0) {
+        heap_caps_free(body);
+        return ESP_FAIL;
+      }
+      got += r;
+    }
+    body[len] = 0;
+  }
+
+  char summary[256];
+  snprintf(summary, sizeof(summary), "%s %s [%s] %u B%s%s", method, uri.c_str(),
+           beehive ? "beehive" : nucleo ? "nucleo" : (accept.empty() ? "-" : accept.substr(0, 40).c_str()),
+           static_cast<unsigned>(len), serial.empty() ? "" : " från ", serial.c_str());
+  this->note_request_(summary);
+
+  esp_err_t result;
+  const std::string small = (body != nullptr && len <= MAX_SMALL_BODY) ? std::string(reinterpret_cast<char *>(body), len) : "";
+
+  if (beehive && req->method == HTTP_POST && uri == "/links") {
+    // The robot links itself to an account. Nothing to store.
+    result = send(req, "200 OK", "{}");
+  } else if (beehive && req->method == HTTP_GET && uri.rfind("/persistent_maps", 0) == 0) {
+    result = send(req, "200 OK", "[]");
+  } else if (beehive && req->method == HTTP_POST && (uri == "/maps/upload_jobs" || uri == "/logs/upload_jobs")) {
+    // Hand out a fake S3 presigned POST that points back at us. The robot
+    // then POSTs its tar.gz to "/" with these form fields.
+    std::string type = uri == "/maps/upload_jobs" ? "maps" : "logs";
+    std::string job = json_string(small, "group_id");
+    if (!safe_token(job))
+      job = std::to_string(static_cast<long>(time(nullptr)));
+    std::string host = header(req, "Host");
+    if (host.empty())
+      host = "beehive.neatocloud.com";
+    std::string res = "{\"id\":\"" + job + "\",\"post_url\":\"" + host + "\",\"params\":{\"key\":\"" +
+                      (safe_token(serial) ? serial : "robot") + "\",\"AWSAccessKeyId\":\"" + type +
+                      "\",\"acl\":\"private\",\"policy\":\"-\",\"signature\":\"" + job +
+                      "\",\"Content-Type\":\"application/octet-stream\",\"success_action_status\":\"201\"}}";
+    result = send(req, "201 Created", res);
+  } else if (beehive && req->method == HTTP_PUT && uri.rfind("/maps/upload_jobs/", 0) == 0) {
+    result = send(req, "200 OK", "{}");
+  } else if (beehive && req->method == HTTP_PUT && uri.rfind("/logs/upload_jobs/", 0) == 0) {
+    result = send(req, "201 Created", "{}");
+  } else if (req->method == HTTP_POST && uri == "/" && content_type.rfind("multipart/form-data", 0) == 0 && body != nullptr) {
+    result = this->handle_s3_upload_(req, content_type, body, len);
+    body = nullptr;  // ownership moved (or freed) by the upload handler
+  } else if (body != nullptr && len > 1024) {
+    // Something we do not know yet (gen2 may differ). Keep a copy so we can
+    // learn the format; the Worker stores it as a raw upload.
+    PendingUpload up;
+    up.data = body;
+    up.size = len;
+    up.serial = serial;
+    up.job = std::string(method) + " " + uri;
+    {
+      std::lock_guard<std::mutex> g(this->lock_);
+      if (this->pending_.data == nullptr) {
+        this->pending_ = up;
+        body = nullptr;
+      }
+    }
+    if (body == nullptr)
+      xTaskNotifyGive(this->forward_task_handle_);
+    result = send(req, nucleo ? "200 OK" : "201 Created", "{}");
+  } else {
+    result = send(req, nucleo ? "200 OK" : "404 Not Found", "{}");
+  }
+  if (body != nullptr)
+    heap_caps_free(body);
+  return result;
+}
+
+static const uint8_t *find(const uint8_t *hay, size_t hay_len, const std::string &needle) {
+  if (needle.empty() || hay_len < needle.size())
+    return nullptr;
+  for (size_t i = 0; i + needle.size() <= hay_len; i++)
+    if (hay[i] == static_cast<uint8_t>(needle[0]) && memcmp(hay + i, needle.data(), needle.size()) == 0)
+      return hay + i;
+  return nullptr;
+}
+
+esp_err_t NeatoCloud::handle_s3_upload_(httpd_req_t *req, const std::string &content_type, uint8_t *body, size_t len) {
+  auto b = content_type.find("boundary=");
+  if (b == std::string::npos) {
+    heap_caps_free(body);
+    return send(req, "400 Bad Request", "{}");
+  }
+  std::string boundary = content_type.substr(b + 9);
+  if (auto semi = boundary.find(';'); semi != std::string::npos)
+    boundary.resize(semi);
+  if (!boundary.empty() && boundary.front() == '"')
+    boundary = boundary.substr(1, boundary.size() - 2);
+  const std::string delim = "--" + boundary;
+
+  std::string key, type, job;
+  const uint8_t *file = nullptr;
+  size_t file_len = 0;
+  const uint8_t *end = body + len;
+  const uint8_t *part = find(body, len, delim);
+  while (part != nullptr) {
+    const uint8_t *headers = part + delim.size();
+    if (headers + 2 > end || (headers[0] == '-' && headers[1] == '-'))
+      break;
+    const uint8_t *hdr_end = find(headers, end - headers, "\r\n\r\n");
+    if (hdr_end == nullptr)
+      break;
+    std::string hdrs(reinterpret_cast<const char *>(headers), hdr_end - headers);
+    const uint8_t *content = hdr_end + 4;
+    const uint8_t *next = find(content, end - content, "\r\n" + delim);
+    if (next == nullptr)
+      break;
+    size_t clen = next - content;
+    auto n = hdrs.find("name=\"");
+    std::string name = n == std::string::npos ? "" : hdrs.substr(n + 6, hdrs.find('"', n + 6) - n - 6);
+    if (hdrs.find("filename=\"") != std::string::npos) {
+      file = content;
+      file_len = clen;
+    } else {
+      std::string value(reinterpret_cast<const char *>(content), std::min<size_t>(clen, 128));
+      if (name == "key") key = value;
+      else if (name == "AWSAccessKeyId") type = value;
+      else if (name == "signature") job = value;
+    }
+    part = next + 2;
+  }
+
+  if (file == nullptr || file_len == 0) {
+    heap_caps_free(body);
+    return send(req, "400 Bad Request", "{}");
+  }
+  if (type == "logs") {
+    // Logs are not interesting for maps; accept and drop.
+    heap_caps_free(body);
+    return send(req, "201 Created", "");
+  }
+
+  // Keep only the file: move it to the front of the buffer we already own.
+  memmove(body, file, file_len);
+  PendingUpload up;
+  up.data = body;
+  up.size = file_len;
+  up.serial = safe_token(key) ? key : "";
+  up.job = safe_token(job) ? job : "";
+  up.is_map = true;
+  bool queued = false;
+  {
+    std::lock_guard<std::mutex> g(this->lock_);
+    if (this->pending_.data == nullptr) {
+      this->pending_ = up;
+      queued = true;
+    }
+  }
+  if (!queued) {
+    heap_caps_free(body);
+    return send(req, "503 Service Unavailable", "");
+  }
+  this->set_status_("Tog emot en karta, skickar vidare");
+  xTaskNotifyGive(this->forward_task_handle_);
+  return send(req, "201 Created", "");
+}
+
+void NeatoCloud::forward_task_(void *arg) {
+  auto *self = static_cast<NeatoCloud *>(arg);
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    PendingUpload up;
+    {
+      std::lock_guard<std::mutex> g(self->lock_);
+      up = self->pending_;
+      self->pending_ = PendingUpload{};
+    }
+    if (up.data == nullptr)
+      continue;
+    bool ok = false;
+    for (int attempt = 0; attempt < 3 && !ok; attempt++) {
+      if (attempt > 0)
+        vTaskDelay(pdMS_TO_TICKS(5000 * attempt));
+      ok = self->forward_(up);
+    }
+    heap_caps_free(up.data);
+    if (up.is_map) {
+      if (ok) {
+        self->maps_forwarded_++;
+        time_t now = time(nullptr);
+        struct tm t;
+        localtime_r(&now, &t);
+        char buf[48];
+        if (now > 1700000000)
+          strftime(buf, sizeof(buf), "Karta skickad %H:%M", &t);
+        else
+          snprintf(buf, sizeof(buf), "Karta skickad");
+        self->set_status_(buf);
+      } else {
+        self->set_status_("Kunde inte skicka kartan");
+      }
+    }
+  }
+}
+
+bool NeatoCloud::forward_(const PendingUpload &up) {
+  esp_http_client_config_t cfg{};
+  cfg.url = this->upload_url_.c_str();
+  cfg.method = HTTP_METHOD_POST;
+  cfg.timeout_ms = 20000;
+  cfg.crt_bundle_attach = esp_crt_bundle_attach;
+  cfg.buffer_size_tx = 1024;
+  esp_http_client_handle_t client = esp_http_client_init(&cfg);
+  if (client == nullptr)
+    return false;
+  std::string auth = "Bearer " + this->device_token_;
+  esp_http_client_set_header(client, "Authorization", auth.c_str());
+  esp_http_client_set_header(client, "Content-Type", "application/octet-stream");
+  if (!up.serial.empty())
+    esp_http_client_set_header(client, "X-Neato-Serial", up.serial.c_str());
+  if (!up.job.empty())
+    esp_http_client_set_header(client, "X-Neato-Job", up.job.c_str());
+  esp_http_client_set_post_field(client, reinterpret_cast<const char *>(up.data), up.size);
+  esp_err_t err = esp_http_client_perform(client);
+  int status = esp_http_client_get_status_code(client);
+  esp_http_client_cleanup(client);
+  if (err != ESP_OK || status < 200 || status >= 300) {
+    ESP_LOGW(TAG, "Forwarding %u bytes failed: %s, HTTP %d", static_cast<unsigned>(up.size), esp_err_to_name(err), status);
+    return false;
+  }
+  ESP_LOGI(TAG, "Forwarded %u bytes (HTTP %d)", static_cast<unsigned>(up.size), status);
+  return true;
+}
+
+void NeatoCloud::dump_config() {
+  ESP_LOGCONFIG(TAG, "Neato cloud (local):");
+  ESP_LOGCONFIG(TAG, "  HTTPS port: %u", this->port_);
+  ESP_LOGCONFIG(TAG, "  Forward to: %s", this->upload_url_.c_str());
+  ESP_LOGCONFIG(TAG, "  Max upload: %u bytes", static_cast<unsigned>(this->max_upload_));
+}
+
+}  // namespace esphome::neato_cloud
