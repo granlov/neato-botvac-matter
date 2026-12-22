@@ -10,6 +10,7 @@ ESPHome actions report the robot's state back to Matter.
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome import automation
+from esphome.components.esp32 import add_idf_sdkconfig_option
 from esphome.const import CONF_ID
 
 DEPENDENCIES = ["matter"]
@@ -31,6 +32,7 @@ NeatoMatter = neato_matter_ns.class_("NeatoMatter", cg.Component)
 SetStateAction = neato_matter_ns.class_("SetStateAction", automation.Action)
 ReportErrorAction = neato_matter_ns.class_("ReportErrorAction", automation.Action)
 SetCleanModeAction = neato_matter_ns.class_("SetCleanModeAction", automation.Action)
+SetBatteryAction = neato_matter_ns.class_("SetBatteryAction", automation.Action)
 
 RvcState = neato_matter_ns.enum("RvcState", is_class=True)
 STATES = {
@@ -57,9 +59,13 @@ ERRORS = {
 CleanMode = neato_matter_ns.enum("CleanMode", is_class=True)
 CLEAN_MODES = {"eco": CleanMode.ECO, "turbo": CleanMode.TURBO}
 
+MatterComponent = cg.esphome_ns.namespace("matter").class_("MatterComponent")
+CONF_MATTER_ID = "matter_id"
+
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(NeatoMatter),
+        cv.GenerateID(CONF_MATTER_ID): cv.use_id(MatterComponent),
         cv.Optional(CONF_ENDPOINT, default=1): cv.int_range(min=1, max=0xFFFE),
         cv.Optional(CONF_ON_START): automation.validate_automation(single=True),
         cv.Optional(CONF_ON_STOP): automation.validate_automation(single=True),
@@ -80,6 +86,15 @@ _SIMPLE_TRIGGERS = {
 
 
 async def to_code(config):
+    # esp-matter only builds the OperationalState::Instance glue
+    # (data_model_provider/clusters/operational_state) when the generic
+    # Operational State cluster is enabled, and esphome-matter switches that
+    # flag off because no endpoint uses that exact cluster. RVC Operational
+    # State needs the same glue, so force it on. Await the matter component
+    # first so this runs after it has written its cluster flags.
+    await cg.get_variable(config[CONF_MATTER_ID])
+    add_idf_sdkconfig_option("CONFIG_SUPPORT_OPERATIONAL_STATE_CLUSTER", True)
+
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     cg.add(var.set_endpoint(config[CONF_ENDPOINT]))
@@ -145,4 +160,30 @@ async def set_clean_mode_to_code(config, action_id, template_arg, args):
     parent = await cg.get_variable(config[CONF_ID])
     var = cg.new_Pvariable(action_id, template_arg, parent)
     cg.add(var.set_mode(config[CONF_MODE]))
+    return var
+
+
+CONF_PERCENT = "percent"
+CONF_CHARGING = "charging"
+CONF_EXTERNAL_POWER = "external_power"
+
+
+@automation.register_action(
+    "neato_matter.set_battery",
+    SetBatteryAction,
+    cv.Schema(
+        {
+            cv.GenerateID(): cv.use_id(NeatoMatter),
+            cv.Required(CONF_PERCENT): cv.templatable(cv.float_),
+            cv.Optional(CONF_CHARGING, default=False): cv.templatable(cv.boolean),
+            cv.Optional(CONF_EXTERNAL_POWER, default=False): cv.templatable(cv.boolean),
+        }
+    ),
+)
+async def set_battery_to_code(config, action_id, template_arg, args):
+    parent = await cg.get_variable(config[CONF_ID])
+    var = cg.new_Pvariable(action_id, template_arg, parent)
+    cg.add(var.set_percent(await cg.templatable(config[CONF_PERCENT], args, float)))
+    cg.add(var.set_charging(await cg.templatable(config[CONF_CHARGING], args, bool)))
+    cg.add(var.set_external_power(await cg.templatable(config[CONF_EXTERNAL_POWER], args, bool)))
     return var

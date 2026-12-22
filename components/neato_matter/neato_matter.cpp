@@ -8,6 +8,8 @@
 #include <app/clusters/operational-state-server/CodegenIntegration.h>
 #include <platform/PlatformManager.h>
 
+#include <cmath>
+
 namespace esphome::neato_matter {
 
 static const char *const TAG = "neato_matter";
@@ -203,6 +205,17 @@ void NeatoMatter::setup() {
     set_op_state_locked(chip::to_underlying(RvcOperationalState::OperationalStateEnum::kDocked));
   }
 
+  // Power Source: BatPercentRemaining is optional, so esp-matter does not
+  // create it by default. Add it so Apple Home can show the battery level.
+  if (auto *ps = esp_matter::cluster::get(this->endpoint_, PowerSource::Id)) {
+    if (esp_matter::attribute::get(ps, PowerSource::Attributes::BatPercentRemaining::Id) == nullptr) {
+      esp_matter::attribute::create(ps, PowerSource::Attributes::BatPercentRemaining::Id,
+                                    esp_matter::ATTRIBUTE_FLAG_NULLABLE,
+                                    esp_matter_attr_val(nullable<uint8_t>()));
+    }
+    this->has_power_source_ = true;
+  }
+
   chip::DeviceLayer::PlatformMgr().UnlockChipStack();
   if (!ok) {
     this->mark_failed();
@@ -331,10 +344,44 @@ void NeatoMatter::set_clean_mode(CleanMode mode) {
   chip::DeviceLayer::PlatformMgr().UnlockChipStack();
 }
 
+void NeatoMatter::set_battery(float percent, bool charging, bool external_power) {
+  if (!this->ready_ || !this->has_power_source_ || std::isnan(percent))
+    return;
+  if (percent < 0)
+    percent = 0;
+  if (percent > 100)
+    percent = 100;
+  // Matter reports battery in half percent (0..200).
+  uint8_t half = static_cast<uint8_t>(std::lround(percent * 2));
+  uint8_t level = percent < 10 ? chip::to_underlying(PowerSource::BatChargeLevelEnum::kCritical)
+                  : percent < 20 ? chip::to_underlying(PowerSource::BatChargeLevelEnum::kWarning)
+                                 : chip::to_underlying(PowerSource::BatChargeLevelEnum::kOk);
+  uint8_t state = charging                          ? chip::to_underlying(PowerSource::BatChargeStateEnum::kIsCharging)
+                  : external_power && percent >= 99 ? chip::to_underlying(PowerSource::BatChargeStateEnum::kIsAtFullCharge)
+                                                    : chip::to_underlying(PowerSource::BatChargeStateEnum::kIsNotCharging);
+  if (half == this->last_battery_half_ && state == this->last_charge_state_)
+    return;
+  this->last_battery_half_ = half;
+  this->last_charge_state_ = state;
+
+  chip::DeviceLayer::PlatformMgr().LockChipStack();
+  esp_matter_attr_val_t v = esp_matter_attr_val(nullable<uint8_t>(half));
+  esp_matter::attribute::update(this->endpoint_, PowerSource::Id, PowerSource::Attributes::BatPercentRemaining::Id, &v);
+  v = esp_matter_enum8(level);
+  esp_matter::attribute::update(this->endpoint_, PowerSource::Id, PowerSource::Attributes::BatChargeLevel::Id, &v);
+  if (esp_matter::attribute::get(this->endpoint_, PowerSource::Id, PowerSource::Attributes::BatChargeState::Id) != nullptr) {
+    v = esp_matter_enum8(state);
+    esp_matter::attribute::update(this->endpoint_, PowerSource::Id, PowerSource::Attributes::BatChargeState::Id, &v);
+  }
+  chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+  ESP_LOGD(TAG, "Battery -> %.0f%% (level %u, state %u)", percent, level, state);
+}
+
 void NeatoMatter::dump_config() {
   ESP_LOGCONFIG(TAG, "Neato Matter RVC:");
   ESP_LOGCONFIG(TAG, "  Endpoint: %u", this->endpoint_);
   ESP_LOGCONFIG(TAG, "  Clean modes: %s", g_clean_mode != nullptr ? "Eco, Turbo" : "off");
+  ESP_LOGCONFIG(TAG, "  Battery: %s", YESNO(this->has_power_source_));
   ESP_LOGCONFIG(TAG, "  Ready: %s", YESNO(this->ready_));
 }
 

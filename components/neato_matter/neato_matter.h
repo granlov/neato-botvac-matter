@@ -66,6 +66,8 @@ class NeatoMatter : public Component {
   void set_state(RvcState state);
   void report_error(RvcError error);
   void set_clean_mode(CleanMode mode);
+  // Battery for the Power Source cluster (if present on the endpoint).
+  void set_battery(float percent, bool charging, bool external_power);
 
   // Called from the Matter delegates (CHIP thread).
   void queue_command(PendingCommand cmd) { this->pending_.fetch_or(cmd); }
@@ -77,6 +79,9 @@ class NeatoMatter : public Component {
  protected:
   uint16_t endpoint_{1};
   bool ready_{false};
+  bool has_power_source_{false};
+  uint8_t last_battery_half_{255};
+  uint8_t last_charge_state_{255};
   std::atomic<uint32_t> pending_{0};
   std::atomic<CleanMode> clean_mode_{CleanMode::ECO};
   std::atomic<bool> running_{false};
@@ -109,6 +114,21 @@ template<typename... Ts> class ReportErrorAction : public Action<Ts...> {
  protected:
   NeatoMatter *parent_;
   RvcError error_{RvcError::NONE};
+};
+
+template<typename... Ts> class SetBatteryAction : public Action<Ts...> {
+ public:
+  explicit SetBatteryAction(NeatoMatter *parent) : parent_(parent) {}
+  TEMPLATABLE_VALUE(float, percent)
+  TEMPLATABLE_VALUE(bool, charging)
+  TEMPLATABLE_VALUE(bool, external_power)
+  void play(const Ts &...x) override {
+    this->parent_->set_battery(this->percent_.value(x...), this->charging_.value_or(x..., false),
+                               this->external_power_.value_or(x..., false));
+  }
+
+ protected:
+  NeatoMatter *parent_;
 };
 
 template<typename... Ts> class SetCleanModeAction : public Action<Ts...> {

@@ -9,11 +9,6 @@ esp32:
   flash_size: 4MB
   framework:
     type: esp-idf
-    sdkconfig_options:
-      # esp-matter only compiles the OperationalState::Instance glue
-      # (data_model_provider/clusters/operational_state) when this generic
-      # flag is set, even though RVC Operational State needs it too.
-      CONFIG_SUPPORT_OPERATIONAL_STATE_CLUSTER: y
 
 external_components:
   - source: github://DavidvtWout/esphome-matter@5365403b5dd47994ba4af299452de2884f5a4b28

@@ -4,13 +4,6 @@
 packages:
   base: !include neato-s3.yaml
 
-esp32:
-  framework:
-    sdkconfig_options:
-      # esp-matter länkar bara in OperationalState::Instance-limmet när den här
-      # generella flaggan är satt, trots att RVC Operational State behöver det.
-      CONFIG_SUPPORT_OPERATIONAL_STATE_CLUSTER: y
-
 external_components:
   - source: github://DavidvtWout/esphome-matter@5365403b5dd47994ba4af299452de2884f5a4b28
     components: [matter]
@@ -28,8 +21,20 @@ matter:
   endpoints:
     1:
       robotic_vacuum_cleaner:
+      power_source:
+        with_features:
+          - battery
+          - rechargeable
       clusters:
         rvc_clean_mode:
+      on_attribute:
+        # Apple Hems "Spela ljud" skickar Identify; låt roboten pipa.
+        identify.identify_time:
+          - if:
+              condition:
+                lambda: 'return value > 0;'
+              then:
+                - uart.write: "PlaySound SoundId 2 \n"
 
 # Apple Hem -> roboten (samma kommandon som fangs egna knappar).
 neato_matter:
@@ -69,6 +74,14 @@ switch:
     on_turn_off:
       - neato_matter.set_clean_mode:
           mode: turbo
+
+sensor:
+  - id: !extend chargerFuelPercent
+    on_value:
+      - neato_matter.set_battery:
+          percent: !lambda 'return x;'
+          charging: !lambda 'return id(chargerChargingActive).state;'
+          external_power: !lambda 'return id(chargerExtPwrPresent).state;'
 
 binary_sensor:
   - id: !extend chargerChargingActive
