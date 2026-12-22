@@ -1,0 +1,113 @@
+# Matter-bevis på ESP32-C3: roboten simuleras, inget är kopplat till en Neato.
+# Målet är att se en riktig dammsugare i Apple Hem som reagerar på kommandon.
+esphome:
+  name: neato-matter-test
+  friendly_name: Dammsugare test
+
+esp32:
+  variant: ESP32C3
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      # esp-matter only compiles the OperationalState::Instance glue
+      # (data_model_provider/clusters/operational_state) when this generic
+      # flag is set, even though RVC Operational State needs it too.
+      CONFIG_SUPPORT_OPERATIONAL_STATE_CLUSTER: y
+
+external_components:
+  - source: github://DavidvtWout/esphome-matter@5365403b5dd47994ba4af299452de2884f5a4b28
+    components: [matter]
+  - source:
+      type: local
+      path: ../../components
+    components: [neato_matter]
+
+logger:
+  level: DEBUG
+
+network:
+  enable_ipv6: true
+
+wifi:
+  networks:
+    - ssid: !secret wifi_main_ssid
+      password: !secret wifi_main_password
+    - ssid: !secret wifi_zyxel_ssid
+      password: !secret wifi_zyxel_password
+
+web_server:
+  port: 80
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+matter:
+  vendor_name: "Hemma"
+  product_name: "Neato Botvac"
+  endpoints:
+    1:
+      robotic_vacuum_cleaner:
+      clusters:
+        rvc_clean_mode:
+
+neato_matter:
+  id: rvc
+  endpoint: 1
+  on_start:
+    - logger.log: "Hem: starta"
+  on_stop:
+    - logger.log: "Hem: stoppa"
+  on_pause:
+    - logger.log: "Hem: pausa"
+  on_resume:
+    - logger.log: "Hem: fortsätt"
+  on_go_home:
+    - logger.log: "Hem: åk hem"
+    - delay: 10s
+    - neato_matter.set_state:
+        state: docked
+  on_clean_mode:
+    - logger.log:
+        format: "Hem: städläge %s"
+        args: [mode.c_str()]
+
+text_sensor:
+  - platform: matter
+    qr_code:
+      name: "Matter QR-kod"
+    manual_pairing_code:
+      name: "Matter parkopplingskod"
+
+# Knappar i webbgränssnittet för att simulera vad roboten gör.
+button:
+  - platform: template
+    name: "Simulera: städar"
+    on_press:
+      - neato_matter.set_state:
+          state: running
+  - platform: template
+    name: "Simulera: klar, i laddstationen"
+    on_press:
+      - neato_matter.set_state:
+          state: docked
+  - platform: template
+    name: "Simulera: fastnat"
+    on_press:
+      - neato_matter.report_error:
+          error: stuck
+  - platform: template
+    name: "Simulera: dammbehållaren full"
+    on_press:
+      - neato_matter.report_error:
+          error: dust_bin_full
+  - platform: template
+    name: "Simulera: fel åtgärdat"
+    on_press:
+      - neato_matter.report_error:
+          error: none
+  - platform: template
+    name: "Matter: fabriksåterställ"
+    on_press:
+      - matter.factory_reset:
