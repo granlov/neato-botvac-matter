@@ -19,6 +19,8 @@ packages:
       flash_size: 8MB
   wifi_networks:
     wifi:
+      # Full effekt (20 dBm) ger 'Auth Expired' på det här kortet utan antenn.
+      output_power: 8.5dB
       # Starkaste signalen vinner. Lösenorden ligger i secrets.yaml (inte i git).
       networks:
         - ssid: !secret wifi_main_ssid
