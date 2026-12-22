@@ -1,0 +1,17 @@
+{
+  // Dammsugaren: kartor och notiser för Neato-roboten. Se ../hem/README.md.
+  "name": "dammsugaren",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "dammsugaren", "database_id": "7fe6cc4c-dd3b-46f2-ba29-04a36666a90d", "migrations_dir": "migrations" }
+  ],
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "nameless-mountain-96d2.cloudflareaccess.com",
+    "ACCESS_AUD": "e4a70313f0599bdfeab6a70c8cd31d48776884e1cd44b75ad2cc3db67c07ac42"
+  }
+  // Hemligheter (wrangler secret put): DEVICE_TOKEN, NTFY_TOPIC
+}
