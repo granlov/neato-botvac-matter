@@ -154,6 +154,20 @@ button:
       - neato_matter.report_error:
           error: none
   - platform: template
+    name: "Test: batteri 50 %"
+    entity_category: diagnostic
+    on_press:
+      - neato_matter.set_battery:
+          percent: 50
+  - platform: template
+    name: "Test: batteri 15 %, laddar"
+    entity_category: diagnostic
+    on_press:
+      - neato_matter.set_battery:
+          percent: 15
+          charging: true
+          external_power: true
+  - platform: template
     name: "Matter: fabriksåterställ"
     entity_category: diagnostic
     on_press:
