@@ -50,6 +50,7 @@ def main() -> None:
     ap.add_argument("out")
     ap.add_argument("--serial", default="OPS00000-000000000000")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--hours-ago", type=float, default=0, help="när städningen slutade")
     args = ap.parse_args()
     rnd = random.Random(args.seed)
 
@@ -82,8 +83,8 @@ def main() -> None:
     run_id = str(uuid.UUID(int=rnd.getrandbits(128)))
     manifest = {
         "robot_serial": args.serial,
-        "run": {"id": run_id, "valid_as_persistent_map": True, "started_at": int(time.time()) - 2400,
-                "ended_at": int(time.time())},
+        "run": {"id": run_id, "valid_as_persistent_map": True, "started_at": int(time.time() - args.hours_ago * 3600) - rnd.randint(1500, 3300),
+                "ended_at": int(time.time() - args.hours_ago * 3600)},
     }
 
     def png_bytes(img: Image.Image) -> bytes:
