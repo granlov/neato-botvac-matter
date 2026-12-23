@@ -88,6 +88,10 @@ switch:
           mode: turbo
 
 sensor:
+  - platform: wifi_signal
+    name: "Wifi-signal"
+    update_interval: 30s
+    entity_category: diagnostic
   - id: !extend chargerFuelPercent
     on_value:
       - neato_matter.set_battery:
@@ -139,6 +143,11 @@ text_sensor:
             err = RvcError::FAILED_TO_FIND_DOCK;
           else err = RvcError::UNABLE_TO_COMPLETE;
           id(rvc).report_error(err);
+  - platform: wifi_info
+    ssid:
+      name: "Wifi-nät"
+    bssid:
+      name: "Accesspunkt"
   - platform: matter
     qr_code:
       name: "Matter QR-kod"
