@@ -25,6 +25,7 @@ En sak i taget, i den här ordningen. Bocka av när det är klart och testat.
 8. [ ] **Riktig "docka"**: prova `SetButton IRhome` (fjärrkontrollens hem-knapp) när roboten städar.
 9. [ ] **PR till Vacuula** (gen2 via ESP32 som moln): när kartorna fungerar.
 10. [ ] **Rum och zoner i Hem**: framtid.
+13. [ ] **Egen täckningskarta från lidar + odometri** (helt utan moln, cert eller rooting): bygg kartan själva av GetLDSScan + GetRobotPos/GetMotors medan roboten städar. Sämre än robotens SLAM-karta men helt vår. Oprövat på gen2: kolla först (läsning, kräver att roboten rör sig) om GetRobotPos/GetMotors ger position.
 12. [ ] **ESP32:n som robotens wifi-router** (en enhet i nätet i stället för två): ESPHome saknar AP+STA, så det kräver egen kod. Testa först på C3:an, flytta till S3:an först när det är stabilt (S3:an sitter inlödd).
 11. [ ] **Issue till espressif/esp-matter**: `cluster_dir.cmake` lägger bara till `data_model_provider/clusters/operational_state` för den generiska flaggan, inte för RVC/oven.
 
