@@ -26,7 +26,7 @@ def pts_world(x,y,th,pts):
                     y+d*math.cos(ar)*math.cos(th)-d*math.sin(ar)*math.sin(th)))
     return out
 
-GRID=60.0
+GRID=50.0
 occ=set()
 def key(p): return (round(p[0]/GRID),round(p[1]/GRID))
 def score(ps): return sum(1 for p in ps if key(p) in occ)
@@ -37,9 +37,10 @@ for idx,(x,y,th,pts) in enumerate(scans):
         wp=pts_world(x,y,th,pts)
     else:
         best=None
-        for dth in [a*math.pi/180 for a in (-4,-3,-2,-1,0,1,2,3,4)]:
-            for dx in range(-200,201,40):
-                for dy in range(-200,201,40):
+        rng=[a*math.pi/180 for a in range(-9,10)]
+        for dth in rng:
+            for dx in range(-350,351,50):
+                for dy in range(-350,351,50):
                     wp=pts_world(x+dx,y+dy,th+dth,pts)
                     sc=score(wp)
                     if best is None or sc>best[0]: best=(sc,dx,dy,dth)

@@ -36,6 +36,15 @@ En sak i taget, i den här ordningen. Bocka av när det är klart och testat.
 
 16. [ ] **Framtidsvision app/webb** (inspiration från moderna dammsug-appar): rum med namn; starta städning av enstaka rum; no-go-zoner; live-position på kartan; karta över hela huset och flera våningar; "hur smutsigt" ett rum är (tid sedan senaste städning); m.m.
 
+
+### Kart-slutsats 2026-12-25 (kväll)
+Rak körning (inga svängar) -> ren karta (hem/demo/karta-rak.png). Tilltrasslad utforskning med många svängar -> rörig karta oavsett ihopsyning (odometri, rutnätssök OCH ICP testade). Lärdom: kvaliteten sitter i KÖRNINGEN, inte renderaren. Bygg ordentligt nästa gång:
+- Väggföljning ett varv (följ väggen ~15-20 cm med sidosensor/laser) -> jämn bana, fastnar ej i hörn, ritar rumskonturen.
+- Loop-closure vid varvets slut -> fördela felet, tar bort drift.
+- ICP som finjustering MED odometri som stark prior (lita inte blint på ICP: den drog ihop alla scan i ett litet symmetriskt rum).
+- Säkerhet: verifiera att klippsensorer är aktiva i TestMode före väggföljning nära trappor.
+Verktyg klara: lidar_drive_scan.py, lidar_loop_scan.py, lidar_calibrate.py (hjulbas 267mm), lidar_render.py, lidar_slam_render.py, lidar_icp_render.py.
+
 ## Klart
 
 - [x] Apple Hem via Matter: start, paus, Tyst/Turbo, återvänd, batteri och laddning (snabbt), fel, "Spela ljud" blinkar.
