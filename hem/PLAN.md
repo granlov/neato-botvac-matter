@@ -31,7 +31,7 @@ En sak i taget, i den här ordningen. Bocka av när det är klart och testat.
 
 
 ## Idéer från 2026-12-25 (kväll), i prioritet efter kartorna
-14. [ ] **Dockning genom att backa mot basen**: roboten ser basen; backa långsamt och läs laddkontakten (Ext Power Present), stanna när den laddar. Koppla Apple Hems "återvänd" till detta. Löser re-dockningen utan en hel städning. (Användaren bekräftade metoden.)
+14. [ ] **Dockning genom att backa mot basen**: roboten ser basen; backa långsamt och läs laddkontakten (Ext Power Present), stanna när den laddar. Koppla Apple Hems "återvänd" till detta. Löser re-dockningen utan en hel städning. (Användaren bekräftade metoden.) TESTAT 2026-12-25: fungerar bara om roboten redan står rakt framför dockan. Blind backning utan inriktning hittar inte kontakterna. Verklig lösning: robotens egen IR-dockning (via Vacuula-rooting eller slutet-av-städning-retur). Tills dess: ställ roboten på dockan för hand.
 15. [ ] **Fjärrstyrnings-app**: en snygg webb-joystick som kör roboten via SetMotor (vi har redan styrningen). Kul, byggs efter kartorna.
 
 16. [ ] **Framtidsvision app/webb** (inspiration från moderna dammsug-appar): rum med namn; starta städning av enstaka rum; no-go-zoner; live-position på kartan; karta över hela huset och flera våningar; "hur smutsigt" ett rum är (tid sedan senaste städning); m.m.
