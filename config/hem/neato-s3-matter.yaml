@@ -61,8 +61,14 @@ neato_matter:
     - delay: 1250ms
     - uart.write: "SetButton soft \n"
   on_identify:
-    # Apple Hems "Spela ljud": samma pip som fangs "Locate Robot".
+    # Apple Hems "Spela ljud": pip (om högtalaren fungerar) och blinkande
+    # display och startknapp, men bara när roboten står still.
     - uart.write: "PlaySound SoundId 2 \n"
+    - if:
+        condition:
+          lambda: 'return !id(rvc).is_running();'
+        then:
+          - script.execute: blink_robot
   on_clean_mode:
     - if:
         condition:
@@ -71,6 +77,38 @@ neato_matter:
           - switch.turn_on: ecoMode
         else:
           - switch.turn_off: ecoMode
+
+script:
+  - id: blink_robot
+    mode: single
+    then:
+      # SetLED fungerar bara i robotens testläge, som lämnas direkt efteråt.
+      - uart.write: "TestMode On \n"
+      - delay: 300ms
+      - repeat:
+          count: 6
+          then:
+            - uart.write: "SetLED BacklightOff \n"
+            - uart.write: "SetLED ButtonAmber \n"
+            - delay: 400ms
+            - uart.write: "SetLED BacklightOn \n"
+            - uart.write: "SetLED ButtonGreen \n"
+            - delay: 400ms
+      - uart.write: "TestMode Off \n"
+
+# Testfält: skicka ett råkommando till roboten (för felsökning).
+text:
+  - platform: template
+    name: "Seriekommando (test)"
+    mode: text
+    max_length: 100
+    optimistic: true
+    entity_category: config
+    set_action:
+      - uart.write: !lambda |-
+          std::string cmd = x + "\n";
+          ESP_LOGI("seriekommando", "-> %s", x.c_str());
+          return std::vector<uint8_t>(cmd.begin(), cmd.end());
 
 # Roboten -> Apple Hem.
 switch:
