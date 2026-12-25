@@ -23,6 +23,7 @@ En sak i taget, i den här ordningen. Bocka av när det är klart och testat.
 8. [ ] **Riktig "docka"**: kräver test med roboten igång.
 9. [ ] **PR till Vacuula** (gen2 via ESP32 som moln): när kartorna fungerar.
 10. [ ] **Rum och zoner i Hem**: framtid.
+11. [ ] **Issue till espressif/esp-matter**: `cluster_dir.cmake` lägger bara till `data_model_provider/clusters/operational_state` för den generiska flaggan, inte för RVC/oven.
 
 ## Klart
 
