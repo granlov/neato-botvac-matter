@@ -1,3 +1,5 @@
+import type { ItemState } from './maintenance';
+
 // Pages: the history (week chart, latest cleaning, list) and one cleaning in
 // full. Swedish, iOS-style, light and dark mode, no external resources. Maps
 // are drawn in the browser by /app.js from the robot's own map images.
@@ -160,6 +162,10 @@ h2{font-size:22px;font-weight:700;margin:30px 4px 10px}
 .chev{width:8px;height:14px;color:#c4c4c7;flex:none}
 .back{display:inline-flex;align-items:center;gap:4px;color:var(--accent);font-size:17px;margin:4px 0 6px}
 .back svg{width:10px;height:17px}
+.upkeep{min-height:58px}.upkeep+.upkeep::before{left:14px}
+.due{color:#ff9f0a!important;font-weight:600}
+.upkeep button{font:inherit;font-size:15px;font-weight:600;color:var(--accent);background:var(--track);border:0;border-radius:999px;padding:6px 14px;cursor:pointer}
+.upkeep button:disabled{opacity:.4}
 .empty{text-align:center;padding:40px 18px;color:var(--sub)}
 .empty p:first-child{font-size:20px;font-weight:600;color:var(--text);margin-bottom:4px}
 `;
@@ -184,11 +190,20 @@ function shell(title: string, body: string): string {
 <body><main>${body}</main><script src="/app.js" defer></script></body></html>`;
 }
 
-export function renderPage(entries: Entry[]): string {
+function upkeepList(states: ItemState[]): string {
+  if (!states.length) return '';
+  const rows = states.map((st) => `<div class="row upkeep">
+      <div class="t"><p>${esc(st.item.title)}</p><p class="${st.due ? 'due' : ''}">${esc(st.left)}</p></div>
+      <button type="button" data-done="${esc(st.item.id)}">Klart</button></div>`).join('');
+  return `<h2>Underhåll</h2><div class="list">${rows}</div>`;
+}
+
+export function renderPage(entries: Entry[], upkeep: ItemState[] = []): string {
   const [latest, ...older] = entries;
   if (!latest) {
     return shell('Dammsugaren', `<h1>Dammsugaren</h1>${weekChart([])}
-      <section class="card empty" style="margin-top:14px"><p>Inga städningar än</p><p>Varje städning dyker upp här, med karta när roboten skickar en.</p></section>`);
+      <section class="card empty" style="margin-top:14px"><p>Inga städningar än</p><p>Varje städning dyker upp här, med karta när roboten skickar en.</p></section>
+      ${upkeepList(upkeep)}`);
   }
   const latestInner = `<p class="eyebrow">Senaste städningen</p>
       ${latest.mapId ? mapCanvas(latest.mapId) : `<div class="nomap">${GLYPH}<span>Ingen karta för den här städningen</span></div>`}
@@ -202,6 +217,7 @@ export function renderPage(entries: Entry[]): string {
     return e.mapId ? `<a class="row" href="/run/${encodeURIComponent(e.mapId)}">${inner}</a>` : `<div class="row">${inner}</div>`;
   }).join('');
   return shell('Dammsugaren', `<h1>Dammsugaren</h1>${weekChart(entries)}${latestCard}
+    ${upkeepList(upkeep)}
     ${rows ? `<h2>Tidigare</h2><div class="list">${rows}</div>` : ''}`);
 }
 

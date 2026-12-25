@@ -14,7 +14,7 @@ En sak i taget, i den här ordningen. Bocka av när det är klart och testat.
 ## Sedan
 
 4. [x] **Städhistorik utan karta**: start, slut och längd från ESP32:n på kartsidan.
-5. [ ] **Underhållspåminnelser** (låg prio): filter och borste efter antal städtimmar.
+5. [x] **Underhållspåminnelser**: rensa borsten (10 h städning), byt filter (2 mån), byt borste (6 mån). Notis efter städning, högst en gång i veckan, och Klart på sidan.
 
 ## Väntar på hårdvara eller test
 

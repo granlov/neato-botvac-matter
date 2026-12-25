@@ -6,10 +6,12 @@
 //                           Header "X-Test: 1" skickar notisen till testkanalen.
 //   GET  /                  städhistorik med kartor (bakom Cloudflare Access)
 //   GET  /runs/<id>.png     en karta (bakom Cloudflare Access)
+//   POST /api/maintenance   "Klart" för ett underhåll (bakom Cloudflare Access)
 //   GET  /icon.svg          ikon för hemskärmen
 
 import { verifyAccess } from './access';
 import { noticeFor, parseEvent } from './events';
+import { loadStates, markDone, toRemind } from './maintenance';
 import { APP_JS } from './app-js';
 import { ICON_SVG, mergeHistory, renderPage, renderRunPage, type RunRow, type SessionRow } from './page';
 import { renderMap } from './render';
@@ -35,7 +37,7 @@ const KEEP_RUNS = 365;
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 
-const CSP = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self'";
+const CSP = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'";
 
 const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
@@ -188,6 +190,17 @@ async function handleEvent(req: Request, env: Env, ctx: ExecutionContext): Promi
       .bind(endedAt, ev.minutes, ev.type === 'done' ? 1 : 0).run();
   }
 
+  // After a cleaning: remind about maintenance that is due (max once a week each).
+  const origin = new URL(req.url).origin;
+  if (!test && (ev.type === 'session' || ev.type === 'done')) {
+    ctx.waitUntil((async () => {
+      for (const st of toRemind(await loadStates(env.DB, now), now)) {
+        if (await sendNtfy(env, env.NTFY_TOPIC, { title: 'Dammsugaren', message: st.item.notice, tags: '', click: origin + '/' }))
+          await env.DB.prepare('UPDATE maintenance SET reminded_at = ? WHERE item = ?').bind(now, st.item.id).run();
+      }
+    })());
+  }
+
   const notice = noticeFor(ev);
   if (!notice) return json({ sent: false, reason: 'history only' }, 202);
   const key = (test ? 'test:' : '') + notice.key;
@@ -199,7 +212,6 @@ async function handleEvent(req: Request, env: Env, ctx: ExecutionContext): Promi
   await env.DB.prepare('INSERT INTO notices (key, sent_at) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET sent_at = excluded.sent_at')
     .bind(key, now).run();
 
-  const origin = new URL(req.url).origin;
   ctx.waitUntil(sendNtfy(env, topicFor(req, env), { ...notice, click: origin + '/' }));
   return json({ sent: true, title: notice.title }, 202);
 }
@@ -215,16 +227,27 @@ export default {
     if (url.pathname === '/icon.svg')
       return new Response(ICON_SVG, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400' } });
 
-    if (req.method !== 'GET') return json({ error: 'not found' }, 404);
     const user = env.DEV_SKIP_ACCESS === '1' ? 'dev' : await verifyAccess(req, env.ACCESS_TEAM_DOMAIN, env.ACCESS_AUD);
     if (!user) return new Response('Logga in via Cloudflare Access.', { status: 403 });
+
+    // "Klart" on the page. The custom header can't be sent cross-site without
+    // CORS, which stops other sites from posting here with the login cookie.
+    if (url.pathname === '/api/maintenance' && req.method === 'POST') {
+      if (req.headers.get('x-requested-with') !== 'fetch') return json({ error: 'forbidden' }, 403);
+      const body = (await req.json().catch(() => null)) as { item?: unknown } | null;
+      if (typeof body?.item !== 'string' || !(await markDone(env.DB, body.item, Date.now()))) return json({ error: 'unknown item' }, 400);
+      return json({ ok: true });
+    }
+
+    if (req.method !== 'GET') return json({ error: 'not found' }, 404);
 
     if (url.pathname === '/') {
       const [runs, sessions] = await Promise.all([
         env.DB.prepare('SELECT id, received_at, started_at, ended_at, coverage FROM runs ORDER BY COALESCE(ended_at, received_at) DESC LIMIT 60').all<RunRow>(),
         env.DB.prepare('SELECT ended_at, minutes FROM sessions ORDER BY ended_at DESC LIMIT 120').all<SessionRow>(),
       ]);
-      return new Response(renderPage(mergeHistory(runs.results, sessions.results).slice(0, 60)), {
+      const upkeep = await loadStates(env.DB, Date.now());
+      return new Response(renderPage(mergeHistory(runs.results, sessions.results).slice(0, 60), upkeep), {
         headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
           'content-security-policy': CSP, ...SECURITY_HEADERS },
       });

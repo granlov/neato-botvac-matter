@@ -163,4 +163,16 @@ export const APP_JS = String.raw`(() => {
   const redraw = () => all().forEach((c) => c._a && c._a.box && draw(c, c._a));
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
   let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(redraw, 150); });
+
+  // Underhåll: "Klart".
+  document.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('button[data-done]');
+    if (!btn) return;
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/maintenance', { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'fetch' }, body: JSON.stringify({ item: btn.dataset.done }) });
+      if (!res.ok) throw new Error();
+      location.reload();
+    } catch { btn.disabled = false; }
+  });
 })();`;
