@@ -6,7 +6,7 @@ substitutions:
   name: neato-vacuum
   comment: "Neato Botvac Connected"
   infointerval: 2sec
-  chargerinterval: 2min
+  chargerinterval: 20s
   ota_password: !secret ota_password
 
 packages:
