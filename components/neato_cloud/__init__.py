@@ -39,6 +39,7 @@ CONF_PRIVATE_KEY = "private_key"
 CONF_STATUS = "status"
 CONF_LAST_REQUEST = "last_request"
 CONF_MAX_UPLOAD = "max_upload_size"
+CONF_FORWARD_TO = "forward_to"
 
 neato_cloud_ns = cg.esphome_ns.namespace("neato_cloud")
 NeatoCloud = neato_cloud_ns.class_("NeatoCloud", cg.Component)
@@ -69,6 +70,8 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Required(CONF_PRIVATE_KEY): _pem_file("private key"),
         cv.Optional(CONF_PORT, default=443): cv.port,
         cv.Optional(CONF_MAX_UPLOAD, default=4 * 1024 * 1024): cv.int_range(min=64 * 1024, max=8 * 1024 * 1024),
+        # Test only: pass the raw TCP stream on to host:port.
+        cv.Optional(CONF_FORWARD_TO): cv.string_strict,
         cv.Optional(CONF_STATUS): text_sensor.text_sensor_schema(icon="mdi:map-outline"),
         cv.Optional(CONF_LAST_REQUEST): text_sensor.text_sensor_schema(icon="mdi:cloud-arrow-up-outline", entity_category="diagnostic"),
     }
@@ -95,6 +98,9 @@ async def to_code(config):
     cg.add(var.set_private_key(config[CONF_PRIVATE_KEY]))
     cg.add(var.set_port(config[CONF_PORT]))
     cg.add(var.set_max_upload(config[CONF_MAX_UPLOAD]))
+    if CONF_FORWARD_TO in config:
+        host, _, port = config[CONF_FORWARD_TO].partition(":")
+        cg.add(var.set_forward_to(host, int(port or 443)))
     if CONF_STATUS in config:
         cg.add(var.set_status_sensor(await text_sensor.new_text_sensor(config[CONF_STATUS])))
     if CONF_LAST_REQUEST in config:

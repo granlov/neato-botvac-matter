@@ -8,6 +8,8 @@
 #include <esp_crt_bundle.h>
 #include <esp_tls.h>
 #include <esp_event.h>
+#include <lwip/sockets.h>
+#include <lwip/netdb.h>
 #include <esp_heap_caps.h>
 #include <esp_http_client.h>
 #include <freertos/FreeRTOS.h>
@@ -122,8 +124,92 @@ void NeatoCloud::note_tls_(bool ok, int code) {
   this->note_request_(buf);
 }
 
+// Test mode. The test machine dials in on port+1 (its firewall only allows
+// outgoing connections) and waits; when the robot connects on port, the two
+// sockets are joined and the raw TLS stream passes through untouched.
+static int listen_on(uint16_t port) {
+  int ls = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  int yes = 1;
+  setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(port);
+  addr.sin_addr.s_addr = htonl(INADDR_ANY);
+  if (bind(ls, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) != 0 || listen(ls, 2) != 0) {
+    close(ls);
+    return -1;
+  }
+  return ls;
+}
+
+void NeatoCloud::tcp_forward_task_(void *arg) {
+  auto *self = static_cast<NeatoCloud *>(arg);
+  int robot_ls = listen_on(self->port_);
+  int back_ls = listen_on(self->port_ + 1);
+  if (robot_ls < 0 || back_ls < 0) {
+    self->set_status_("Testläge: kunde inte lyssna");
+    vTaskDelete(nullptr);
+    return;
+  }
+  in_addr allowed{};
+  inet_aton(self->forward_host_.c_str(), &allowed);
+  uint32_t count = 0;
+  static uint8_t buf[1460];
+  int back = -1;
+  for (;;) {
+    // 1. Wait for the test machine to dial in (only from its address).
+    while (back < 0) {
+      sockaddr_in peer{};
+      socklen_t plen = sizeof(peer);
+      int b = accept(back_ls, reinterpret_cast<sockaddr *>(&peer), &plen);
+      if (b < 0)
+        continue;
+      if (peer.sin_addr.s_addr != allowed.s_addr) {
+        close(b);
+        continue;
+      }
+      back = b;
+    }
+    // 2. Wait for the robot.
+    sockaddr_in peer{};
+    socklen_t plen = sizeof(peer);
+    int c = accept(robot_ls, reinterpret_cast<sockaddr *>(&peer), &plen);
+    if (c < 0)
+      continue;
+    count++;
+    char ip[16];
+    inet_ntoa_r(peer.sin_addr, ip, sizeof(ip));
+    char m[80];
+    snprintf(m, sizeof(m), "Testläge: %u anslutningar, senast från %s", (unsigned) count, ip);
+    self->note_request_(m);
+    // 3. Pipe both ways until either side closes or 60 s of silence.
+    for (;;) {
+      fd_set rd;
+      FD_ZERO(&rd);
+      FD_SET(c, &rd);
+      FD_SET(back, &rd);
+      timeval idle{60, 0};
+      int n = lwip_select(std::max(c, back) + 1, &rd, nullptr, nullptr, &idle);
+      if (n <= 0)
+        break;
+      int from = FD_ISSET(c, &rd) ? c : back, to_fd = from == c ? back : c;
+      int r = lwip_recv(from, buf, sizeof(buf), 0);
+      if (r <= 0 || lwip_send(to_fd, buf, r, 0) != r)
+        break;
+    }
+    close(c);
+    close(back);
+    back = -1;
+  }
+}
+
 void NeatoCloud::setup() {
   g_cloud = this;
+  if (!this->forward_host_.empty()) {
+    xTaskCreate(&NeatoCloud::tcp_forward_task_, "neato_tcpfwd", 6144, this, 5, nullptr);
+    this->set_status_("Testläge: skickar vidare till " + this->forward_host_);
+    return;
+  }
   httpd_ssl_config_t conf = HTTPD_SSL_CONFIG_DEFAULT();
   conf.servercert = reinterpret_cast<const uint8_t *>(this->certificate_.c_str());
   conf.servercert_len = this->certificate_.size() + 1;

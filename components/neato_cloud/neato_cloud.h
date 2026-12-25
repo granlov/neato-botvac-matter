@@ -37,6 +37,9 @@ class NeatoCloud : public Component {
   void set_private_key(const std::string &pem) { this->private_key_ = pem; }
   void set_port(uint16_t port) { this->port_ = port; }
   void set_max_upload(size_t bytes) { this->max_upload_ = bytes; }
+  /// Test mode: pass the robot's raw TCP stream on to host:port instead of
+  /// terminating TLS here (used to test with a TLS 1.0 capable server).
+  void set_forward_to(const std::string &host, uint16_t port) { this->forward_host_ = host; this->forward_port_ = port; }
   void set_status_sensor(text_sensor::TextSensor *s) { this->status_sensor_ = s; }
   void set_last_request_sensor(text_sensor::TextSensor *s) { this->last_request_sensor_ = s; }
 
@@ -53,6 +56,7 @@ class NeatoCloud : public Component {
   esp_err_t handle_(httpd_req_t *req);
   esp_err_t handle_s3_upload_(httpd_req_t *req, const std::string &content_type, uint8_t *body, size_t len);
   static void forward_task_(void *arg);
+  static void tcp_forward_task_(void *arg);
   bool forward_(const PendingUpload &up);
   bool post_json_(const std::string &json, bool test);
 
@@ -66,6 +70,8 @@ class NeatoCloud : public Component {
   std::string certificate_;
   std::string private_key_;
   uint16_t port_{443};
+  std::string forward_host_;
+  uint16_t forward_port_{0};
   size_t max_upload_{4 * 1024 * 1024};
   httpd_handle_t server_{nullptr};
 
