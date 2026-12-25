@@ -165,6 +165,14 @@ binary_sensor:
           else:
             - neato_matter.set_state:
                 state: docked
+    on_release:
+      # Lyft av laddstationen: inte längre "laddar" eller "dockad".
+      - if:
+          condition:
+            lambda: 'return !id(rvc).is_running();'
+          then:
+            - neato_matter.set_state:
+                state: stopped
 
 text_sensor:
   - id: !extend robotError
