@@ -20,7 +20,7 @@ En sak i taget, i den här ordningen. Bocka av när det är klart och testat.
 
 - [ ] **Notisbilden i samma mjuka stil som sidan**: när kartorna fungerar. Måste rymmas i Workers gratis-CPU (kantutjämning tog cirka 50 ms i ett första försök, för mycket).
 
-6. [ ] **Kartor**: robotens wifi är påslaget och fungerar utan extern antenn (192.168.2.61, −51 dBm, MAC 7c:38:66:41:9f:cc vitlistad). Kvar: DNS-raden i EdgeRouter (`address=/neatocloud.com/192.168.2.119`), sedan se om roboten länkar mot ESP32:n medan den står i laddstationen.
+6. [ ] **Kartor**: STOPP 2026-12-25. DNS-omdirigeringen fungerar (static-host-mapping beehive/nucleo.neatocloud.com → .119), och roboten försöker ansluta till ESP32:n var tredje sekund. Men handskakningen avbryts med `MBEDTLS_ERR_SSL_BAD_PROTOCOL_VERSION`: roboten (2.2.0) använder TLS 1.0/1.1, och mbedTLS i ESP-IDF 6 kan bara TLS 1.2/1.3. Certifikatfrågan nås inte ens. Vägar: wolfSSL med gammal TLS på ESP32 (stort, osäkert), en liten TLS-proxy med OpenSSL legacy (kräver server), eller Vacuula (som måste lösa samma sak för gen2). Robotens wifi är avstängt igen.
 7. [ ] **Högtalare**: byte (8 Ω, 1–2 W).
 8. [ ] **Riktig "docka"**: prova `SetButton IRhome` (fjärrkontrollens hem-knapp) när roboten städar.
 9. [ ] **PR till Vacuula** (gen2 via ESP32 som moln): när kartorna fungerar.

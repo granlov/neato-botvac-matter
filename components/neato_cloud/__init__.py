@@ -79,6 +79,7 @@ async def to_code(config):
     include_builtin_idf_component("esp_http_server")
     include_builtin_idf_component("esp_https_server")
     add_idf_sdkconfig_option("CONFIG_ESP_HTTPS_SERVER_ENABLE", True)
+    add_idf_sdkconfig_option("CONFIG_ESP_HTTPS_SERVER_EVENTS", True)
     require_mbedtls_tls_server()
     request_tls()
     request_http_client()

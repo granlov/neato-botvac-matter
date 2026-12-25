@@ -7,6 +7,7 @@
 
 #include <esp_crt_bundle.h>
 #include <esp_tls.h>
+#include <esp_event.h>
 #include <esp_heap_caps.h>
 #include <esp_http_client.h>
 #include <freertos/FreeRTOS.h>
@@ -85,15 +86,20 @@ static esp_err_t send(httpd_req_t *req, const char *status, const std::string &b
 // it here to tell "the robot never called" from "the robot hung up".
 static NeatoCloud *g_cloud = nullptr;
 
+// The TLS error code is cleared before the user callback runs, but it is
+// posted as an HTTPS server event first; keep it from there.
+static std::atomic<int> g_last_tls_code{0};
+
+static void https_event_handler(void *, esp_event_base_t, int32_t id, void *data) {
+  if (id == HTTPS_SERVER_EVENT_ERROR && data != nullptr)
+    g_last_tls_code = static_cast<esp_https_server_last_error_t *>(data)->esp_tls_error_code;
+}
+
 static void tls_user_cb(esp_https_server_user_cb_arg_t *arg) {
   if (g_cloud == nullptr || arg == nullptr)
     return;
   if (arg->user_cb_state == HTTPD_SSL_USER_CB_SESS_ERROR) {
-    int code = 0, flags = 0;
-    esp_tls_error_handle_t eh;
-    if (arg->tls != nullptr && esp_tls_get_error_handle(arg->tls, &eh) == ESP_OK)
-      esp_tls_get_and_clear_last_error(eh, &code, &flags);
-    g_cloud->note_tls_(false, code);
+    g_cloud->note_tls_(false, g_last_tls_code.load());
   } else if (arg->user_cb_state == HTTPD_SSL_USER_CB_SESS_CREATE) {
     g_cloud->note_tls_(true, 0);
   }
@@ -130,6 +136,7 @@ void NeatoCloud::setup() {
   conf.httpd.uri_match_fn = httpd_uri_match_wildcard;
   conf.httpd.lru_purge_enable = true;
   conf.user_cb = &tls_user_cb;
+  esp_event_handler_register(ESP_HTTPS_SERVER_EVENT, HTTPS_SERVER_EVENT_ERROR, &https_event_handler, nullptr);
 
   if (httpd_ssl_start(&this->server_, &conf) != ESP_OK) {
     ESP_LOGE(TAG, "Could not start the HTTPS server on port %u", this->port_);
