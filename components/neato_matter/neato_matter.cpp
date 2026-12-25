@@ -369,8 +369,8 @@ void NeatoMatter::set_battery(float percent, bool charging, bool external_power)
   uint8_t level = percent < 10 ? chip::to_underlying(PowerSource::BatChargeLevelEnum::kCritical)
                   : percent < 20 ? chip::to_underlying(PowerSource::BatChargeLevelEnum::kWarning)
                                  : chip::to_underlying(PowerSource::BatChargeLevelEnum::kOk);
-  uint8_t state = charging                          ? chip::to_underlying(PowerSource::BatChargeStateEnum::kIsCharging)
-                  : external_power && percent >= 99 ? chip::to_underlying(PowerSource::BatChargeStateEnum::kIsAtFullCharge)
+  uint8_t state = external_power && percent >= 99 ? chip::to_underlying(PowerSource::BatChargeStateEnum::kIsAtFullCharge)
+                  : charging                        ? chip::to_underlying(PowerSource::BatChargeStateEnum::kIsCharging)
                                                     : chip::to_underlying(PowerSource::BatChargeStateEnum::kIsNotCharging);
   if (half == this->last_battery_half_ && state == this->last_charge_state_)
     return;
