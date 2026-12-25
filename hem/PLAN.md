@@ -25,9 +25,16 @@ En sak i taget, i den här ordningen. Bocka av när det är klart och testat.
 8. [ ] **Riktig "docka" (Spot-dockningstest)**: gen2 dockar bara via sin egen navigering under en körning, inte från stillastående (IRhome gav inget 2026-12-25). Testa med en spot-städning när hushållet är friskt: roboten kör ut, städar liten ruta, dockar själv. Koppla Apple Hems "återvänd" till den riktiga hemnavigeringen om det funkar. Suget låter, så inte med sjuk familj.: prova `SetButton IRhome` (fjärrkontrollens hem-knapp) när roboten städar.
 9. [ ] **PR till Vacuula** (gen2 via ESP32 som moln): när kartorna fungerar.
 10. [ ] **Rum och zoner i Hem**: framtid.
-13. [~] **Egen täckningskarta från lidar + odometri**: BEVISAT 2026-12-25. Körde 1,2 m ut och tillbaka, 5 laservarv, 1017 punkter ihopsydda med odometri (hem/demo/karta-lidar.png). Verktyg: hem/tools/lidar_drive_scan.py. Varv med svängar klart (hem/tools/lidar_loop_scan.py, hem/demo/karta-varv.png): position och riktning spåras från hjulen, scan vid varje hörn. Kvar: kalibrera hjulbasen (väggar smetar lite), hela rundor, rendera i sidans stil och spara i historiken. Bekräftat 2026-12-25: Apple Hems EGNA felnotiser funkar (fick 'Flytta dammsugare, sitter fast' under manuell körning). (helt utan moln, cert eller rooting): bygg kartan själva av GetLDSScan + GetRobotPos/GetMotors medan roboten städar. Sämre än robotens SLAM-karta men helt vår. Oprövat på gen2: kolla först (läsning, kräver att roboten rör sig) om GetRobotPos/GetMotors ger position.
+13. [~] **Egen täckningskarta från lidar + odometri**: BEVISAT 2026-12-25. Körde 1,2 m ut och tillbaka, 5 laservarv, 1017 punkter ihopsydda med odometri (hem/demo/karta-lidar.png). Verktyg: hem/tools/lidar_drive_scan.py. Varv med svängar klart (hem/tools/lidar_loop_scan.py, hem/demo/karta-varv.png): position och riktning spåras från hjulen, scan vid varje hörn. Hjulbasen kalibrerad till 267 mm (lidar_calibrate.py). Kvar: hela rundor, rendera i sidans stil och spara i historiken. Bekräftat 2026-12-25: Apple Hems EGNA felnotiser funkar (fick 'Flytta dammsugare, sitter fast' under manuell körning). (helt utan moln, cert eller rooting): bygg kartan själva av GetLDSScan + GetRobotPos/GetMotors medan roboten städar. Sämre än robotens SLAM-karta men helt vår. Oprövat på gen2: kolla först (läsning, kräver att roboten rör sig) om GetRobotPos/GetMotors ger position.
 12. [ ] **ESP32:n som robotens wifi-router** (en enhet i nätet i stället för två): ESPHome saknar AP+STA, så det kräver egen kod. Testa först på C3:an, flytta till S3:an först när det är stabilt (S3:an sitter inlödd).
 11. [ ] **Issue till espressif/esp-matter**: `cluster_dir.cmake` lägger bara till `data_model_provider/clusters/operational_state` för den generiska flaggan, inte för RVC/oven.
+
+
+## Idéer från 2026-12-25 (kväll), i prioritet efter kartorna
+14. [ ] **Dockning genom att backa mot basen**: roboten ser basen; backa långsamt och läs laddkontakten (Ext Power Present), stanna när den laddar. Koppla Apple Hems "återvänd" till detta. Löser re-dockningen utan en hel städning. (Användaren bekräftade metoden.)
+15. [ ] **Fjärrstyrnings-app**: en snygg webb-joystick som kör roboten via SetMotor (vi har redan styrningen). Kul, byggs efter kartorna.
+
+16. [ ] **Framtidsvision app/webb** (inspiration från moderna dammsug-appar): rum med namn; starta städning av enstaka rum; no-go-zoner; live-position på kartan; karta över hela huset och flera våningar; "hur smutsigt" ett rum är (tid sedan senaste städning); m.m.
 
 ## Klart
 

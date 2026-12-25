@@ -8,7 +8,7 @@ Hjulbasen (WHEELBASE) kan finjusteras för rakare svängar.
 """
 import urllib.request,urllib.parse,json,time,re,sys,math
 ESP="192.168.2.119"; OUT=sys.argv[1]
-WHEELBASE=240.0  # mm, Botvac ca 24 cm (kan finjusteras)
+WHEELBASE=267.0  # mm, Botvac ca 24 cm (kan finjusteras)
 def send(c):
     urllib.request.urlopen(urllib.request.Request(f"http://{ESP}/text/Seriekommando%20(test)/set?value="+urllib.parse.quote(c),data=b"",method="POST"),timeout=5).read()
 def reply():
