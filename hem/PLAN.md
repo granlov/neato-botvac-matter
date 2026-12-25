@@ -20,11 +20,12 @@ En sak i taget, i den här ordningen. Bocka av när det är klart och testat.
 
 - [ ] **Notisbilden i samma mjuka stil som sidan**: när kartorna fungerar. Måste rymmas i Workers gratis-CPU (kantutjämning tog cirka 50 ms i ett första försök, för mycket).
 
-6. [ ] **Kartor**: robotens wifi-antenn (U.FL, 2,4 + 5 GHz) och DNS-raden i EdgeRouter (se README). Koden är klar.
+6. [ ] **Kartor**: robotens wifi är påslaget och fungerar utan extern antenn (192.168.2.61, −51 dBm, MAC 7c:38:66:41:9f:cc vitlistad). Kvar: DNS-raden i EdgeRouter (`address=/neatocloud.com/192.168.2.119`), sedan se om roboten länkar mot ESP32:n medan den står i laddstationen.
 7. [ ] **Högtalare**: byte (8 Ω, 1–2 W).
-8. [ ] **Riktig "docka"**: kräver test med roboten igång.
+8. [ ] **Riktig "docka"**: prova `SetButton IRhome` (fjärrkontrollens hem-knapp) när roboten städar.
 9. [ ] **PR till Vacuula** (gen2 via ESP32 som moln): när kartorna fungerar.
 10. [ ] **Rum och zoner i Hem**: framtid.
+12. [ ] **ESP32:n som robotens wifi-router** (en enhet i nätet i stället för två): ESPHome saknar AP+STA, så det kräver egen kod. Testa först på C3:an, flytta till S3:an först när det är stabilt (S3:an sitter inlödd).
 11. [ ] **Issue till espressif/esp-matter**: `cluster_dir.cmake` lägger bara till `data_model_provider/clusters/operational_state` för den generiska flaggan, inte för RVC/oven.
 
 ## Klart
