@@ -6,6 +6,7 @@
 #include "esphome/core/log.h"
 
 #include <esp_crt_bundle.h>
+#include <esp_tls.h>
 #include <esp_heap_caps.h>
 #include <esp_http_client.h>
 #include <freertos/FreeRTOS.h>
@@ -79,7 +80,44 @@ static esp_err_t send(httpd_req_t *req, const char *status, const std::string &b
   return httpd_resp_send(req, body.data(), body.size());
 }
 
+// TLS diagnostics: a handshake that fails (for example because the robot
+// does not accept our certificate) never reaches the HTTP handlers, so count
+// it here to tell "the robot never called" from "the robot hung up".
+static NeatoCloud *g_cloud = nullptr;
+
+static void tls_user_cb(esp_https_server_user_cb_arg_t *arg) {
+  if (g_cloud == nullptr || arg == nullptr)
+    return;
+  if (arg->user_cb_state == HTTPD_SSL_USER_CB_SESS_ERROR) {
+    int code = 0, flags = 0;
+    esp_tls_error_handle_t eh;
+    if (arg->tls != nullptr && esp_tls_get_error_handle(arg->tls, &eh) == ESP_OK)
+      esp_tls_get_and_clear_last_error(eh, &code, &flags);
+    g_cloud->note_tls_(false, code);
+  } else if (arg->user_cb_state == HTTPD_SSL_USER_CB_SESS_CREATE) {
+    g_cloud->note_tls_(true, 0);
+  }
+}
+
+void NeatoCloud::note_tls_(bool ok, int code) {
+  if (ok) {
+    this->tls_ok_++;
+  } else {
+    this->tls_failed_++;
+  }
+  char buf[96];
+  snprintf(buf, sizeof(buf), "TLS: %u lyckade, %u avbrutna%s", (unsigned) this->tls_ok_.load(),
+           (unsigned) this->tls_failed_.load(), ok ? "" : "");
+  if (!ok) {
+    char tail[40];
+    snprintf(tail, sizeof(tail), " (senast fel -0x%04X)", (unsigned) (-code & 0xFFFF));
+    strncat(buf, tail, sizeof(buf) - strlen(buf) - 1);
+  }
+  this->note_request_(buf);
+}
+
 void NeatoCloud::setup() {
+  g_cloud = this;
   httpd_ssl_config_t conf = HTTPD_SSL_CONFIG_DEFAULT();
   conf.servercert = reinterpret_cast<const uint8_t *>(this->certificate_.c_str());
   conf.servercert_len = this->certificate_.size() + 1;
@@ -91,6 +129,7 @@ void NeatoCloud::setup() {
   conf.httpd.stack_size = 8192;
   conf.httpd.uri_match_fn = httpd_uri_match_wildcard;
   conf.httpd.lru_purge_enable = true;
+  conf.user_cb = &tls_user_cb;
 
   if (httpd_ssl_start(&this->server_, &conf) != ESP_OK) {
     ESP_LOGE(TAG, "Could not start the HTTPS server on port %u", this->port_);

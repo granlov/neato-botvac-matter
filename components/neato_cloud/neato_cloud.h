@@ -40,6 +40,9 @@ class NeatoCloud : public Component {
   void set_status_sensor(text_sensor::TextSensor *s) { this->status_sensor_ = s; }
   void set_last_request_sensor(text_sensor::TextSensor *s) { this->last_request_sensor_ = s; }
 
+  /// Called from the TLS layer (server task).
+  void note_tls_(bool ok, int code);
+
   /// Queue a notification event for the Worker (main loop). Sent by the
   /// forward task, so the caller never blocks on the network.
   void send_event(const std::string &type, const std::string &code, const std::string &text, int value,
@@ -76,6 +79,8 @@ class NeatoCloud : public Component {
 
   std::atomic<uint32_t> requests_{0};
   std::atomic<uint32_t> maps_forwarded_{0};
+  std::atomic<uint32_t> tls_ok_{0};
+  std::atomic<uint32_t> tls_failed_{0};
 
   text_sensor::TextSensor *status_sensor_{nullptr};
   text_sensor::TextSensor *last_request_sensor_{nullptr};
