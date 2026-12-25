@@ -31,6 +31,7 @@ matter:
 # Robotens egen karta: ESP32:n svarar i stället för Neatos moln (kräver att
 # routern pekar *.neatocloud.com hit) och skickar kartan vidare till Cloudflare.
 neato_cloud:
+  id: cloud
   upload_url: https://dammsugaren.granlov.workers.dev/api/upload
   device_token: !secret dammsugaren_token
   certificate: certs/neatocloud.crt
@@ -40,11 +41,20 @@ neato_cloud:
   last_request:
     name: "Robotens senaste molnanrop"
 
+globals:
+  - id: clean_started_ms
+    type: uint32_t
+    initial_value: "0"
+  - id: low_battery_sent
+    type: bool
+    initial_value: "false"
+
 # Apple Hem -> roboten (samma kommandon som fangs egna knappar).
 neato_matter:
   id: rvc
   endpoint: 1
   on_start:
+    - lambda: 'id(clean_started_ms) = millis();'
     - uart.write: "Clean House \n"
   on_stop:
     - uart.write: "SetButton start \n"
@@ -53,6 +63,7 @@ neato_matter:
   on_pause:
     - uart.write: "SetButton start \n"
   on_resume:
+    - lambda: 'if (id(clean_started_ms) == 0) id(clean_started_ms) = millis();'
     - uart.write: "SetButton start \n"
   on_go_home:
     # Gen2 saknar "åk till laddstationen" i fang; "tillbaka till start" är
@@ -127,6 +138,17 @@ sensor:
     entity_category: diagnostic
   - id: !extend chargerFuelPercent
     on_value:
+      - lambda: |-
+          bool ext = id(chargerExtPwrPresent).state;
+          if (x > 30 || ext) id(low_battery_sent) = false;
+      - if:
+          condition:
+            lambda: 'return x < 15 && !id(chargerExtPwrPresent).state && !id(low_battery_sent);'
+          then:
+            - lambda: 'id(low_battery_sent) = true;'
+            - neato_cloud.send_event:
+                type: low_battery
+                value: !lambda 'return (int) x;'
       - neato_matter.set_battery:
           percent: !lambda 'return x;'
           charging: !lambda 'return id(chargerChargingActive).state || id(chargerExtPwrPresent).state;'
@@ -156,6 +178,15 @@ binary_sensor:
           charging: !lambda 'return id(chargerChargingActive).state || id(chargerExtPwrPresent).state;'
           external_power: !lambda 'return id(chargerExtPwrPresent).state;'
     on_press:
+      # Tillbaka i laddstationen efter en städning: skicka "klar".
+      - if:
+          condition:
+            lambda: 'return id(rvc).is_running() && id(clean_started_ms) != 0;'
+          then:
+            - neato_cloud.send_event:
+                type: done
+                value: !lambda 'return (int) ((millis() - id(clean_started_ms)) / 60000);'
+      - lambda: 'id(clean_started_ms) = 0;'
       - if:
           condition:
             binary_sensor.is_on: chargerChargingActive
@@ -178,22 +209,27 @@ text_sensor:
   - id: !extend robotError
     on_value:
       - lambda: |-
+          // fang publishes the robot's error every poll; act only on changes.
+          static std::string last;
+          if (x == last) return;
+          last = x;
           std::string e = x;
           for (auto &c : e) c = tolower(c);
           using esphome::neato_matter::RvcError;
           RvcError err;
-          if (e.empty() || e.find("no error") != std::string::npos) err = RvcError::NONE;
+          const char *code;
+          if (e.empty() || e.find("no error") != std::string::npos) { err = RvcError::NONE; code = ""; }
           else if (e.find("stuck") != std::string::npos || e.find("wheel") != std::string::npos ||
-                   e.find("brush") != std::string::npos || e.find("bumper") != std::string::npos)
-            err = RvcError::STUCK;
+                   e.find("brush") != std::string::npos || e.find("bumper") != std::string::npos ||
+                   e.find("path") != std::string::npos) { err = RvcError::STUCK; code = "stuck"; }
           else if (e.find("bin") != std::string::npos && e.find("full") != std::string::npos)
-            err = RvcError::DUST_BIN_FULL;
-          else if (e.find("bin") != std::string::npos)
-            err = RvcError::DUST_BIN_MISSING;
+            { err = RvcError::DUST_BIN_FULL; code = "dust_bin_full"; }
+          else if (e.find("bin") != std::string::npos) { err = RvcError::DUST_BIN_MISSING; code = "dust_bin_missing"; }
           else if (e.find("base") != std::string::npos || e.find("dock") != std::string::npos)
-            err = RvcError::FAILED_TO_FIND_DOCK;
-          else err = RvcError::UNABLE_TO_COMPLETE;
+            { err = RvcError::FAILED_TO_FIND_DOCK; code = "failed_to_find_dock"; }
+          else { err = RvcError::UNABLE_TO_COMPLETE; code = "other"; }
           id(rvc).report_error(err);
+          if (err != RvcError::NONE) id(cloud).send_event("error", code, x, -1);
   - platform: wifi_info
     ssid:
       name: "Wifi-nät"
@@ -239,6 +275,14 @@ button:
           percent: 15
           charging: true
           external_power: true
+  - platform: template
+    name: "Test: notis (testkanal)"
+    entity_category: diagnostic
+    on_press:
+      - neato_cloud.send_event:
+          type: error
+          code: stuck
+          test: true
   - platform: template
     name: "Matter: fabriksåterställ"
     entity_category: diagnostic

@@ -2,11 +2,14 @@
 // snygg bild, sparar historik i D1 och skickar en ntfy-notis med kartan.
 //
 //   POST /api/upload        ESP32:n (Bearer DEVICE_TOKEN), robotens tar.gz
+//   POST /api/event         ESP32:n (Bearer DEVICE_TOKEN), fel, låg batterinivå, klar
+//                           Header "X-Test: 1" skickar notisen till testkanalen.
 //   GET  /                  kartsidan (bakom Cloudflare Access)
 //   GET  /runs/<id>.png     en karta (bakom Cloudflare Access)
 //   GET  /icon.svg          ikon för hemskärmen
 
 import { verifyAccess } from './access';
+import { noticeFor, parseEvent } from './events';
 import { ICON_SVG, renderPage, type RunRow } from './page';
 import { renderMap } from './render';
 import { parseRobotUpload } from './upload';
@@ -15,6 +18,8 @@ export interface Env {
   DB: D1Database;
   DEVICE_TOKEN: string;
   NTFY_TOPIC?: string;
+  /** Tests (header X-Test: 1) go here, never to the family's topic. */
+  NTFY_TEST_TOPIC?: string;
   NTFY_SERVER?: string;
   ACCESS_TEAM_DOMAIN: string;
   ACCESS_AUD: string;
@@ -52,23 +57,39 @@ function toMs(v: unknown): number | null {
   return null;
 }
 
-async function notify(env: Env, run: { id: string; coverage: number | null }, png: Uint8Array, origin: string) {
-  if (!env.NTFY_TOPIC) return false;
+interface NtfyMessage {
+  title: string;
+  message: string;
+  tags: string;
+  priority?: 'default' | 'high';
+  click: string;
+  image?: Uint8Array;
+}
+
+function topicFor(req: Request, env: Env): string | undefined {
+  return req.headers.get('x-test') === '1' ? env.NTFY_TEST_TOPIC : env.NTFY_TOPIC;
+}
+
+async function sendNtfy(env: Env, topic: string | undefined, msg: NtfyMessage): Promise<boolean> {
+  if (!topic) return false;
   const server = env.NTFY_SERVER || 'https://ntfy.sh';
-  const message = run.coverage != null
-    ? `Städade ${Math.round(run.coverage * 100)} % av golvet. Tryck för att se alla kartor.`
-    : 'Tryck för att se alla kartor.';
   // Headers must be ASCII, so Swedish text goes in the query string.
-  const q = new URLSearchParams({
-    title: 'Dammsugaren är klar',
-    message,
-    filename: 'karta.png',
-    click: origin + '/',
-    tags: 'sparkles',
-  });
-  const res = await fetch(`${server}/${encodeURIComponent(env.NTFY_TOPIC)}?${q}`, { method: 'PUT', body: png });
-  if (!res.ok) console.error('ntfy failed', res.status, await res.text());
-  return res.ok;
+  const q = new URLSearchParams({ title: msg.title, message: msg.message, click: msg.click, tags: msg.tags });
+  if (msg.priority === 'high') q.set('priority', 'high');
+  if (msg.image) q.set('filename', 'karta.png');
+  const url = `${server}/${encodeURIComponent(topic)}?${q}`;
+  // ntfy.sh can rate-limit shared Cloudflare IPs; retry a few times.
+  for (const wait of [0, 2000, 6000]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    try {
+      const res = msg.image ? await fetch(url, { method: 'PUT', body: msg.image }) : await fetch(url, { method: 'POST' });
+      if (res.ok) return true;
+      console.error('ntfy failed', res.status, await res.text());
+    } catch (e) {
+      console.error('ntfy error', String(e));
+    }
+  }
+  return false;
 }
 
 async function handleUpload(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -122,19 +143,13 @@ async function handleUpload(req: Request, env: Env, ctx: ExecutionContext): Prom
 
   const origin = new URL(req.url).origin;
   if (!existing?.notified) {
+    const topic = topicFor(req, env);
+    const message = map.coverage != null
+      ? `Städade ${Math.round(map.coverage * 100)} % av golvet. Tryck för att se alla kartor.`
+      : 'Tryck för att se alla kartor.';
     ctx.waitUntil((async () => {
-      // ntfy.sh can rate-limit shared Cloudflare IPs; retry a few times.
-      for (const wait of [0, 2000, 6000]) {
-        if (wait) await new Promise((r) => setTimeout(r, wait));
-        try {
-          if (await notify(env, { id, coverage: map.coverage }, map.png, origin)) {
-            await env.DB.prepare('UPDATE runs SET notified = 1 WHERE id = ?').bind(id).run();
-            return;
-          }
-        } catch (e) {
-          console.error('ntfy error', String(e));
-        }
-      }
+      if (await sendNtfy(env, topic, { title: 'Dammsugaren är klar', message, tags: 'sparkles', click: origin + '/', image: map.png }))
+        await env.DB.prepare('UPDATE runs SET notified = 1 WHERE id = ?').bind(id).run();
     })());
   }
   ctx.waitUntil(env.DB.prepare(
@@ -144,11 +159,44 @@ async function handleUpload(req: Request, env: Env, ctx: ExecutionContext): Prom
   return json({ id, coverage: map.coverage, width: map.width, height: map.height }, 201);
 }
 
+const QUIET_MS: Record<string, number> = { done: 10 * 60_000 };
+const DEFAULT_QUIET_MS = 30 * 60_000;
+
+async function handleEvent(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const auth = req.headers.get('authorization') ?? '';
+  if (!env.DEVICE_TOKEN || !timingSafeEqual(auth, `Bearer ${env.DEVICE_TOKEN}`)) return json({ error: 'unauthorized' }, 401);
+  if (Number(req.headers.get('content-length') ?? 0) > 4096) return json({ error: 'too large' }, 413);
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: 'bad json' }, 400);
+  }
+  const ev = parseEvent(body);
+  if (!ev) return json({ error: 'unknown event' }, 400);
+  const notice = noticeFor(ev);
+  const test = req.headers.get('x-test') === '1';
+  const key = (test ? 'test:' : '') + notice.key;
+
+  // One notice per key within the quiet period, so a stuck robot or a
+  // flapping battery reading does not spam the family.
+  const now = Date.now();
+  const last = await env.DB.prepare('SELECT sent_at FROM notices WHERE key = ?').bind(key).first<{ sent_at: number }>();
+  if (last && now - last.sent_at < (QUIET_MS[notice.key] ?? DEFAULT_QUIET_MS)) return json({ sent: false, reason: 'quiet' });
+  await env.DB.prepare('INSERT INTO notices (key, sent_at) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET sent_at = excluded.sent_at')
+    .bind(key, now).run();
+
+  const origin = new URL(req.url).origin;
+  ctx.waitUntil(sendNtfy(env, topicFor(req, env), { ...notice, click: origin + '/' }));
+  return json({ sent: true, title: notice.title }, 202);
+}
+
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
 
     if (url.pathname === '/api/upload' && req.method === 'POST') return handleUpload(req, env, ctx);
+    if (url.pathname === '/api/event' && req.method === 'POST') return handleEvent(req, env, ctx);
     if (url.pathname === '/icon.svg')
       return new Response(ICON_SVG, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400' } });
 

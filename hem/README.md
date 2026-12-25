@@ -24,7 +24,7 @@ Roboten ──serieport──▶ ESP32-S3 ──Matter──▶ Apple Hem (via A
 
 - **Starta, pausa, skicka hem:** Hem-appen eller "Hej Siri, starta dammsugaren".
 - **Hitta roboten:** öppna dammsugaren i Hem och tryck *Spela ljud*.
-- **Notis när den är klar:** ntfy-appen visar kartan direkt i notisen (se nedan).
+- **Notiser i ntfy:** när den är klar (med karta när kartorna fungerar), har fastnat, behöver tömmas, inte hittar hem eller har låg batterinivå. Samma notis skickas högst en gång per halvtimme.
 - **Alla kartor:** https://dammsugaren.granlov.workers.dev (logga in med din e-post). Lägg den på hemskärmen via *Dela → Lägg till på hemskärmen*.
 
 ### Ställa in ntfy (en gång per telefon)

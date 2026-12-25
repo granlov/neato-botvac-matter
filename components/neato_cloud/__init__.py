@@ -13,6 +13,7 @@ actually do.
 
 from pathlib import Path
 
+from esphome import automation
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import text_sensor
@@ -31,6 +32,7 @@ AUTO_LOAD = ["text_sensor"]
 CODEOWNERS = []
 
 CONF_UPLOAD_URL = "upload_url"
+CONF_EVENT_URL = "event_url"
 CONF_DEVICE_TOKEN = "device_token"
 CONF_CERTIFICATE = "certificate"
 CONF_PRIVATE_KEY = "private_key"
@@ -40,6 +42,7 @@ CONF_MAX_UPLOAD = "max_upload_size"
 
 neato_cloud_ns = cg.esphome_ns.namespace("neato_cloud")
 NeatoCloud = neato_cloud_ns.class_("NeatoCloud", cg.Component)
+SendEventAction = neato_cloud_ns.class_("SendEventAction", automation.Action)
 
 
 def _pem_file(kind: str):
@@ -60,6 +63,7 @@ CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(NeatoCloud),
         cv.Required(CONF_UPLOAD_URL): cv.url,
+        cv.Optional(CONF_EVENT_URL): cv.url,
         cv.Required(CONF_DEVICE_TOKEN): cv.string_strict,
         cv.Required(CONF_CERTIFICATE): _pem_file("certificate"),
         cv.Required(CONF_PRIVATE_KEY): _pem_file("private key"),
@@ -83,6 +87,8 @@ async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     cg.add(var.set_upload_url(config[CONF_UPLOAD_URL]))
+    event_url = config.get(CONF_EVENT_URL) or config[CONF_UPLOAD_URL].rsplit("/", 1)[0] + "/event"
+    cg.add(var.set_event_url(event_url))
     cg.add(var.set_device_token(config[CONF_DEVICE_TOKEN]))
     cg.add(var.set_certificate(config[CONF_CERTIFICATE]))
     cg.add(var.set_private_key(config[CONF_PRIVATE_KEY]))
@@ -92,3 +98,32 @@ async def to_code(config):
         cg.add(var.set_status_sensor(await text_sensor.new_text_sensor(config[CONF_STATUS])))
     if CONF_LAST_REQUEST in config:
         cg.add(var.set_last_request_sensor(await text_sensor.new_text_sensor(config[CONF_LAST_REQUEST])))
+
+
+@automation.register_action(
+    "neato_cloud.send_event",
+    SendEventAction,
+    cv.Schema(
+        {
+            cv.GenerateID(): cv.use_id(NeatoCloud),
+            cv.Required("type"): cv.templatable(cv.one_of("error", "low_battery", "done", lower=True)),
+            cv.Optional("code"): cv.templatable(cv.string),
+            cv.Optional("text"): cv.templatable(cv.string),
+            cv.Optional("value"): cv.templatable(cv.int_),
+            # Send to the Worker's test topic instead of the family's.
+            cv.Optional("test", default=False): cv.boolean,
+        }
+    ),
+)
+async def send_event_to_code(config, action_id, template_arg, args):
+    parent = await cg.get_variable(config[CONF_ID])
+    var = cg.new_Pvariable(action_id, template_arg, parent)
+    cg.add(var.set_type(await cg.templatable(config["type"], args, cg.std_string)))
+    if "code" in config:
+        cg.add(var.set_code(await cg.templatable(config["code"], args, cg.std_string)))
+    if "text" in config:
+        cg.add(var.set_text(await cg.templatable(config["text"], args, cg.std_string)))
+    if "value" in config:
+        cg.add(var.set_value(await cg.templatable(config["value"], args, int)))
+    cg.add(var.set_test(config["test"]))
+    return var

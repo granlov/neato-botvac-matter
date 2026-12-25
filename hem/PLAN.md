@@ -4,7 +4,7 @@ En sak i taget, i den här ordningen. Bocka av när det är klart och testat.
 
 ## Nu
 
-1. [ ] **Felnotiser i ntfy** (svenska): fastnat, töm dammbehållaren, låg batterinivå, klar. ESP32 → Worker → ntfy. Testas med simuleringsknapparna, utan att roboten kör.
+1. [x] **Felnotiser i ntfy** (svenska): fastnat, töm dammbehållaren, låg batterinivå, klar. ESP32 → Worker → ntfy. Testas med simuleringsknapparna, utan att roboten kör.
 2. [ ] **PR till fang** (förbered, posta först efter ja): konfiguration för XIAO ESP32-S3 och en varning om att TX/RX kan vara spegelvända mot `pinout.png` på 905-0249. Kort text.
 3. [ ] **Utkast till esphome-matter** (posta först efter ja): kort issue som visar att en Matter-dammsugare (RVC) fungerar i Apple Hem, med de tre fynden:
    - `CONFIG_SUPPORT_OPERATIONAL_STATE_CLUSTER` stängs av, och då länkas inte RVC-limmet.

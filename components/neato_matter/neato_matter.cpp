@@ -305,6 +305,11 @@ void NeatoMatter::set_state(RvcState state) {
 void NeatoMatter::report_error(RvcError error) {
   if (!this->ready_)
     return;
+  // The robot repeats its error every poll; only changes go to Matter, so
+  // Apple Home gets one notification per error, not one every two seconds.
+  if (error == this->last_error_)
+    return;
+  this->last_error_ = error;
   uint8_t value;
   switch (error) {
     case RvcError::UNABLE_TO_START:

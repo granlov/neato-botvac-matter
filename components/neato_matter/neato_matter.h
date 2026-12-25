@@ -82,6 +82,7 @@ class NeatoMatter : public Component {
   uint16_t endpoint_{1};
   bool ready_{false};
   bool has_power_source_{false};
+  RvcError last_error_{RvcError::NONE};
   uint8_t last_battery_half_{255};
   uint8_t last_charge_state_{255};
   std::atomic<uint32_t> pending_{0};

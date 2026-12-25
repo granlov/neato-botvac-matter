@@ -331,6 +331,62 @@ esp_err_t NeatoCloud::handle_s3_upload_(httpd_req_t *req, const std::string &con
   return send(req, "201 Created", "");
 }
 
+static std::string json_escape(const std::string &s) {
+  std::string out;
+  for (unsigned char c : s) {
+    if (c == '"' || c == '\\') { out += '\\'; out += static_cast<char>(c); }
+    else if (c < 0x20) out += ' ';
+    else out += static_cast<char>(c);
+  }
+  return out;
+}
+
+void NeatoCloud::send_event(const std::string &type, const std::string &code, const std::string &text, int value,
+                            bool test) {
+  std::string json = "{\"type\":\"" + json_escape(type) + "\"";
+  if (!code.empty())
+    json += ",\"code\":\"" + json_escape(code) + "\"";
+  if (!text.empty())
+    json += ",\"text\":\"" + json_escape(text.substr(0, 120)) + "\"";
+  if (value >= 0)
+    json += std::string(",\"") + (type == "done" ? "minutes" : "percent") + "\":" + std::to_string(value);
+  json += "}";
+  ESP_LOGI(TAG, "Event: %s", json.c_str());
+  {
+    std::lock_guard<std::mutex> g(this->lock_);
+    if (this->events_.size() >= 8)
+      this->events_.pop_front();
+    this->events_.emplace_back(json, test);
+  }
+  if (this->forward_task_handle_ != nullptr)
+    xTaskNotifyGive(this->forward_task_handle_);
+}
+
+bool NeatoCloud::post_json_(const std::string &json, bool test) {
+  esp_http_client_config_t cfg{};
+  cfg.url = this->event_url_.c_str();
+  cfg.method = HTTP_METHOD_POST;
+  cfg.timeout_ms = 15000;
+  cfg.crt_bundle_attach = esp_crt_bundle_attach;
+  esp_http_client_handle_t client = esp_http_client_init(&cfg);
+  if (client == nullptr)
+    return false;
+  std::string auth = "Bearer " + this->device_token_;
+  esp_http_client_set_header(client, "Authorization", auth.c_str());
+  esp_http_client_set_header(client, "Content-Type", "application/json");
+  if (test)
+    esp_http_client_set_header(client, "X-Test", "1");  // the Worker sends it to the test topic
+  esp_http_client_set_post_field(client, json.data(), json.size());
+  esp_err_t err = esp_http_client_perform(client);
+  int status = esp_http_client_get_status_code(client);
+  esp_http_client_cleanup(client);
+  if (err != ESP_OK || status < 200 || status >= 300) {
+    ESP_LOGW(TAG, "Event failed: %s, HTTP %d", esp_err_to_name(err), status);
+    return false;
+  }
+  return true;
+}
+
 void NeatoCloud::forward_task_(void *arg) {
   auto *self = static_cast<NeatoCloud *>(arg);
   for (;;) {
@@ -340,6 +396,19 @@ void NeatoCloud::forward_task_(void *arg) {
       std::lock_guard<std::mutex> g(self->lock_);
       up = self->pending_;
       self->pending_ = PendingUpload{};
+    }
+    // Small notification events first: they are what people are waiting for.
+    for (;;) {
+      std::pair<std::string, bool> ev;
+      {
+        std::lock_guard<std::mutex> g(self->lock_);
+        if (self->events_.empty())
+          break;
+        ev = self->events_.front();
+        self->events_.pop_front();
+      }
+      for (int attempt = 0; attempt < 3 && !self->post_json_(ev.first, ev.second); attempt++)
+        vTaskDelay(pdMS_TO_TICKS(3000 * (attempt + 1)));
     }
     if (up.data == nullptr)
       continue;
@@ -402,6 +471,7 @@ void NeatoCloud::dump_config() {
   ESP_LOGCONFIG(TAG, "Neato cloud (local):");
   ESP_LOGCONFIG(TAG, "  HTTPS port: %u", this->port_);
   ESP_LOGCONFIG(TAG, "  Forward to: %s", this->upload_url_.c_str());
+  ESP_LOGCONFIG(TAG, "  Events to: %s", this->event_url_.c_str());
   ESP_LOGCONFIG(TAG, "  Max upload: %u bytes", static_cast<unsigned>(this->max_upload_));
 }
 
