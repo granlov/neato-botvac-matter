@@ -45,6 +45,14 @@ Rak körning (inga svängar) -> ren karta (hem/demo/karta-rak.png). Tilltrasslad
 - Säkerhet: verifiera att klippsensorer är aktiva i TestMode före väggföljning nära trappor.
 Verktyg klara: lidar_drive_scan.py, lidar_loop_scan.py, lidar_calibrate.py (hjulbas 267mm), lidar_render.py, lidar_slam_render.py, lidar_icp_render.py.
 
+
+### NÄSTA FOKUS: fjärrkontroll + live-karta (beslut 2026-12-25)
+Blind satsvis körning är ineffektiv och ger rörig karta i möblerade/snedvinklade rum (bump-and-go med 13 scan testad, fortfarande ghosting). Bygg i stället en webb-fjärrkontroll:
+- ESP: drive-endpoints (SetMotor via knappar/joystick) + ström av GetLDSScan.
+- Webb: joystick + live-canvas som ritar lasern i realtid, och bygger kartan medan man kör.
+- Då styr man med återkoppling (löser fastkörning) och ser kartan växa. Grund för hela app-visionen (#16).
+- Väggföljning kan sedan köras automatiskt OVANPÅ samma drive-lager.
+
 ## Klart
 
 - [x] Apple Hem via Matter: start, paus, Tyst/Turbo, återvänd, batteri och laddning (snabbt), fel, "Spela ljud" blinkar.
