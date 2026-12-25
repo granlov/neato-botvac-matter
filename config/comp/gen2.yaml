@@ -159,7 +159,7 @@ uart:
   baud_rate: 115200
   tx_pin: ${uart_tx}
   rx_pin: ${uart_rx}
-  rx_buffer_size: 2048
+  rx_buffer_size: 8192
   debug:
     dummy_receiver: true
     direction: RX
