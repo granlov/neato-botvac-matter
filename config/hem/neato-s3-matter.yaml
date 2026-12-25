@@ -146,7 +146,7 @@ sensor:
           if (x > 30 || ext) id(low_battery_sent) = false;
       - if:
           condition:
-            lambda: 'return x < 15 && !id(chargerExtPwrPresent).state && !id(low_battery_sent);'
+            lambda: 'return x >= 3 && x < 15 && !id(chargerExtPwrPresent).state && !id(low_battery_sent);'
           then:
             - lambda: 'id(low_battery_sent) = true;'
             - neato_cloud.send_event:

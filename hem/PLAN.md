@@ -54,7 +54,10 @@ Blind satsvis körning är ineffektiv och ger rörig karta i möblerade/snedvink
 - Väggföljning kan sedan köras automatiskt OVANPÅ samma drive-lager.
 
 ### Renaste kartan: stillastaende i mitten (2026-12-25)
-Stå still mitt i rummet och ta många varv (lidar_center_scan.py) -> ingen drift -> ren 360°-karta (hem/demo/karta-mitt.png, 291/360 grader). Slår all körning. För hela huset: flera sådana mittpunkter per rum, hopsydda. Driva behövs bara för att nå varje rums mitt.
+Stå still mitt i rummet och ta många varv (lidar_center_scan.py) -> ingen drift -> ren 360°-karta (hem/demo/karta-mitt.png, 291/360 grader). Slår all körning. För hela huset: flera panorama-punkter per rum (lidar_panorama_hop.py, raka hopp), hopsydda. Bästa kökskartan: karta-mitt.png (två vyer 60 cm isär). Driva behövs bara för att nå varje rums mitt.
+
+### Geometri att komma ihåg
+Lasern (LDS) sitter i bakkant på roboten, inte i centrum. Vid svängar svänger laserns position ut kring robotens svängcentrum -> måste läggas in i posen (laseroffset bakåt ca en robotradie) vid ihopsyning av scan från olika riktningar. Vid rak körning med konstant riktning tar offseten ut sig själv.
 
 ## Klart
 
