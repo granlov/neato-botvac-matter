@@ -7,7 +7,9 @@
 export type RobotEvent =
   | { type: 'error'; code: string; text?: string }
   | { type: 'low_battery'; percent: number }
-  | { type: 'done'; minutes?: number };
+  | { type: 'done'; minutes?: number }
+  /** A cleaning seen only from the dock (robot button or its own schedule): history, no notice. */
+  | { type: 'session'; minutes: number };
 
 export interface Notice {
   title: string;
@@ -18,15 +20,18 @@ export interface Notice {
   key: string;
 }
 
-const ERRORS: Record<string, { title: string; message: string }> = {
-  stuck: { title: 'Dammsugaren har fastnat', message: 'Hjälp den loss, så fortsätter den.' },
-  dust_bin_full: { title: 'Töm dammbehållaren', message: 'Dammsugaren städar vidare när den är tömd.' },
-  dust_bin_missing: { title: 'Dammbehållaren saknas', message: 'Sätt tillbaka den, så fortsätter dammsugaren.' },
-  failed_to_find_dock: { title: 'Hittar inte laddstationen', message: 'Bär den till laddstationen.' },
-  unable_to_complete: { title: 'Dammsugaren behöver hjälp', message: 'Den kunde inte städa klart.' },
-  unable_to_start: { title: 'Dammsugaren kunde inte starta', message: 'Kolla att inget är i vägen.' },
-  battery_critical: { title: 'Batteriet är slut', message: 'Ställ dammsugaren på laddstationen.' },
-  laser: { title: 'Lasern behöver kollas', message: 'Kolla att inget sitter fast i tornet på toppen.' },
+// Apple/Hue style: the title is always the device, the message one short line.
+const TITLE = 'Dammsugaren';
+
+const ERRORS: Record<string, string> = {
+  stuck: 'Har fastnat. Hjälp den loss.',
+  dust_bin_full: 'Dammbehållaren är full.',
+  dust_bin_missing: 'Dammbehållaren saknas.',
+  failed_to_find_dock: 'Hittar inte tillbaka till laddstationen.',
+  unable_to_complete: 'Kunde inte städa klart.',
+  unable_to_start: 'Kunde inte starta.',
+  battery_critical: 'Batteriet är slut.',
+  laser: 'Lasertornet behöver kollas.',
 };
 
 const clean = (s: unknown, max = 120) =>
@@ -39,6 +44,8 @@ export function parseEvent(body: unknown): RobotEvent | null {
     return { type: 'error', code: b.code, text: clean(b.text) || undefined };
   if (b.type === 'low_battery' && typeof b.percent === 'number' && b.percent >= 0 && b.percent <= 100)
     return { type: 'low_battery', percent: Math.round(b.percent) };
+  if (b.type === 'session' && typeof b.minutes === 'number' && b.minutes > 0 && b.minutes < 600)
+    return { type: 'session', minutes: Math.round(b.minutes) };
   if (b.type === 'done') {
     const m = typeof b.minutes === 'number' && b.minutes > 0 && b.minutes < 600 ? Math.round(b.minutes) : undefined;
     return { type: 'done', minutes: m };
@@ -46,28 +53,22 @@ export function parseEvent(body: unknown): RobotEvent | null {
   return null;
 }
 
-export function noticeFor(ev: RobotEvent): Notice {
+export function noticeFor(ev: RobotEvent): Notice | null {
   switch (ev.type) {
     case 'error': {
-      const known = ERRORS[ev.code];
-      const title = known?.title ?? 'Dammsugaren behöver hjälp';
-      // Unknown errors show the robot's own words so nothing is lost.
-      const message = known?.message ?? (ev.text ? `Roboten säger: ${ev.text}` : 'Titta till den.');
-      return { title, message, tags: 'warning', priority: 'high', key: `error:${ev.code}` };
+      // Unknown errors keep the robot's own words, so nothing is lost.
+      const message = ERRORS[ev.code] ?? (ev.text ? `Behöver hjälp (${ev.text}).` : 'Behöver hjälp.');
+      return { title: TITLE, message, tags: '', priority: 'high', key: `error:${ev.code}` };
     }
     case 'low_battery':
-      return {
-        title: 'Låg batterinivå',
-        message: `Dammsugaren har ${ev.percent} % kvar. Ställ den på laddstationen.`,
-        tags: 'battery',
-        priority: 'default',
-        key: 'low_battery',
-      };
+      return { title: TITLE, message: `${ev.percent} % batteri kvar.`, tags: '', priority: 'default', key: 'low_battery' };
+    case 'session':
+      return null;
     case 'done':
       return {
-        title: 'Dammsugaren är klar',
-        message: ev.minutes ? `Städade i ${ev.minutes} min. Tryck för att se historiken.` : 'Tryck för att se historiken.',
-        tags: 'sparkles',
+        title: TITLE,
+        message: ev.minutes ? `Klar efter ${ev.minutes} min.` : 'Klar.',
+        tags: '',
         priority: 'default',
         key: 'done',
       };

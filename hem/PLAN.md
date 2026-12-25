@@ -13,7 +13,7 @@ En sak i taget, i den här ordningen. Bocka av när det är klart och testat.
 
 ## Sedan
 
-4. [ ] **Städhistorik utan karta**: start, slut och längd från ESP32:n på kartsidan.
+4. [x] **Städhistorik utan karta**: start, slut och längd från ESP32:n på kartsidan.
 5. [ ] **Underhållspåminnelser** (låg prio): filter och borste efter antal städtimmar.
 
 ## Väntar på hårdvara eller test

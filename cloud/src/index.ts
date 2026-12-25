@@ -4,13 +4,13 @@
 //   POST /api/upload        ESP32:n (Bearer DEVICE_TOKEN), robotens tar.gz
 //   POST /api/event         ESP32:n (Bearer DEVICE_TOKEN), fel, låg batterinivå, klar
 //                           Header "X-Test: 1" skickar notisen till testkanalen.
-//   GET  /                  kartsidan (bakom Cloudflare Access)
+//   GET  /                  städhistorik med kartor (bakom Cloudflare Access)
 //   GET  /runs/<id>.png     en karta (bakom Cloudflare Access)
 //   GET  /icon.svg          ikon för hemskärmen
 
 import { verifyAccess } from './access';
 import { noticeFor, parseEvent } from './events';
-import { ICON_SVG, renderPage, type RunRow } from './page';
+import { ICON_SVG, mergeHistory, renderPage, type RunRow, type SessionRow } from './page';
 import { renderMap } from './render';
 import { parseRobotUpload } from './upload';
 
@@ -74,7 +74,8 @@ async function sendNtfy(env: Env, topic: string | undefined, msg: NtfyMessage): 
   if (!topic) return false;
   const server = env.NTFY_SERVER || 'https://ntfy.sh';
   // Headers must be ASCII, so Swedish text goes in the query string.
-  const q = new URLSearchParams({ title: msg.title, message: msg.message, click: msg.click, tags: msg.tags });
+  const q = new URLSearchParams({ title: msg.title, message: msg.message, click: msg.click });
+  if (msg.tags) q.set('tags', msg.tags);
   if (msg.priority === 'high') q.set('priority', 'high');
   if (msg.image) q.set('filename', 'karta.png');
   const url = `${server}/${encodeURIComponent(topic)}?${q}`;
@@ -144,11 +145,11 @@ async function handleUpload(req: Request, env: Env, ctx: ExecutionContext): Prom
   const origin = new URL(req.url).origin;
   if (!existing?.notified) {
     const topic = topicFor(req, env);
-    const message = map.coverage != null
-      ? `Städade ${Math.round(map.coverage * 100)} % av golvet. Tryck för att se alla kartor.`
-      : 'Tryck för att se alla kartor.';
+    const minutes = startedAt && endedAt && endedAt > startedAt ? Math.round((endedAt - startedAt) / 60_000) : null;
+    const coverage = map.coverage != null ? `${Math.round(map.coverage * 100)} % av golvet` : null;
+    const message = coverage && minutes ? `Klar. ${coverage} på ${minutes} min.` : coverage ? `Klar. ${coverage}.` : 'Klar.';
     ctx.waitUntil((async () => {
-      if (await sendNtfy(env, topic, { title: 'Dammsugaren är klar', message, tags: 'sparkles', click: origin + '/', image: map.png }))
+      if (await sendNtfy(env, topic, { title: 'Dammsugaren', message, tags: '', click: origin + '/', image: map.png }))
         await env.DB.prepare('UPDATE runs SET notified = 1 WHERE id = ?').bind(id).run();
     })());
   }
@@ -174,13 +175,22 @@ async function handleEvent(req: Request, env: Env, ctx: ExecutionContext): Promi
   }
   const ev = parseEvent(body);
   if (!ev) return json({ error: 'unknown event' }, 400);
-  const notice = noticeFor(ev);
   const test = req.headers.get('x-test') === '1';
+  const now = Date.now();
+
+  // Cleanings go into the history, with or without a map (tests excluded).
+  if (!test && (ev.type === 'session' || (ev.type === 'done' && ev.minutes))) {
+    const endedAt = Math.floor(now / 60_000) * 60_000;
+    await env.DB.prepare('INSERT OR IGNORE INTO sessions (ended_at, minutes, started_from_home) VALUES (?, ?, ?)')
+      .bind(endedAt, ev.minutes, ev.type === 'done' ? 1 : 0).run();
+  }
+
+  const notice = noticeFor(ev);
+  if (!notice) return json({ sent: false, reason: 'history only' }, 202);
   const key = (test ? 'test:' : '') + notice.key;
 
   // One notice per key within the quiet period, so a stuck robot or a
   // flapping battery reading does not spam the family.
-  const now = Date.now();
   const last = await env.DB.prepare('SELECT sent_at FROM notices WHERE key = ?').bind(key).first<{ sent_at: number }>();
   if (last && now - last.sent_at < (QUIET_MS[notice.key] ?? DEFAULT_QUIET_MS)) return json({ sent: false, reason: 'quiet' });
   await env.DB.prepare('INSERT INTO notices (key, sent_at) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET sent_at = excluded.sent_at')
@@ -205,10 +215,11 @@ export default {
     if (!user) return new Response('Logga in via Cloudflare Access.', { status: 403 });
 
     if (url.pathname === '/') {
-      const { results } = await env.DB.prepare(
-        'SELECT id, received_at, started_at, ended_at, coverage FROM runs ORDER BY COALESCE(ended_at, received_at) DESC LIMIT 60',
-      ).all<RunRow>();
-      return new Response(renderPage(results), {
+      const [runs, sessions] = await Promise.all([
+        env.DB.prepare('SELECT id, received_at, started_at, ended_at, coverage FROM runs ORDER BY COALESCE(ended_at, received_at) DESC LIMIT 60').all<RunRow>(),
+        env.DB.prepare('SELECT ended_at, minutes FROM sessions ORDER BY ended_at DESC LIMIT 120').all<SessionRow>(),
+      ]);
+      return new Response(renderPage(mergeHistory(runs.results, sessions.results).slice(0, 60)), {
         headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
           'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'", ...SECURITY_HEADERS },
       });

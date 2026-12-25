@@ -50,3 +50,20 @@ describe('render', () => {
     await expect(renderMap(new Uint8Array([1, 2, 3]), undefined)).rejects.toThrow();
   });
 });
+
+import { mergeHistory } from '../src/page';
+
+describe('history', () => {
+  it('merges a map and a session for the same cleaning, keeps sessions without maps', () => {
+    const t = Date.UTC(2026, 11, 25, 14, 0);
+    const runs = [{ id: 'a', received_at: t, started_at: null, ended_at: t, coverage: 0.8 }];
+    const sessions = [
+      { ended_at: t + 5 * 60_000, minutes: 41 },
+      { ended_at: t - 86_400_000, minutes: 30 },
+    ];
+    const h = mergeHistory(runs, sessions);
+    expect(h).toHaveLength(2);
+    expect(h[0]).toMatchObject({ mapId: 'a', minutes: 41, coverage: 0.8 });
+    expect(h[1]).toMatchObject({ mapId: null, minutes: 30 });
+  });
+});

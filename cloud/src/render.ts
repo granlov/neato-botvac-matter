@@ -12,16 +12,19 @@ const RUN_BACKGROUND = 128;
 const DOCK_TOP = 100;
 const DOCK_BOTTOM = 200;
 
-// Palette indexes.
-const BG = 0, FLOOR = 1, CLEANED = 2, WALL = 3, DOCK = 4, DOCK_RING = 5;
+// Palette indexes. WALL is only used while classifying; it becomes an edge
+// (next to floor) or an obstacle (furniture, inside a wall area).
+const BG = 0, FLOOR = 1, CLEANED = 2, WALL = 3, DOCK = 4, DOCK_RING = 5, OBSTACLE = 6, CLEAR = 7;
 
 export const PALETTE: Array<[number, number, number, number]> = [
-  [255, 255, 255, 255], // background, white card in light and dark mode
-  [232, 232, 237, 255], // floor that was not cleaned (system gray 6)
-  [176, 214, 255, 255], // cleaned (system blue, 30 % on white)
-  [72, 72, 74, 255], // walls and furniture (system gray 3 dark)
+  [255, 255, 255, 255], // background
+  [242, 242, 247, 255], // floor that was not cleaned (system gray 6)
+  [198, 224, 255, 255], // cleaned (system blue, 22 % on white)
+  [72, 72, 74, 255], // wall edges (system gray 3 dark)
   [255, 159, 10, 255], // dock (system orange)
   [255, 255, 255, 255], // ring around the dock
+  [216, 216, 222, 255], // furniture and other obstacles
+  [255, 255, 255, 0], // transparent: rounded corners
 ];
 
 export interface RenderedMap {
@@ -87,6 +90,29 @@ export async function renderMap(
       }
     }
   }
+  // Calm walls: wall pixels within 2 px of open floor stay dark (thin walls
+  // become solid lines, furniture gets a thin outline); the inside of larger
+  // wall areas (furniture) becomes a light obstacle.
+  const isOpen = (v: number) => v === FLOOR || v === CLEANED;
+  const shaped = cls.slice();
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (cls[i] !== WALL) continue;
+      let nearOpen = false;
+      for (let dy = -2; dy <= 2 && !nearOpen; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= height) continue;
+        for (let dx = -2; dx <= 2; dx++) {
+          const xx = x + dx;
+          if (xx >= 0 && xx < width && isOpen(cls[yy * width + xx])) { nearOpen = true; break; }
+        }
+      }
+      if (!nearOpen) shaped[i] = OBSTACLE;
+    }
+  }
+  cls.set(shaped);
+
   const dockSrc = dockN ? { x: dockSumX / dockN, y: dockSumY / dockN } : null;
   if (dockSrc) {
     minX = Math.min(minX, Math.floor(dockSrc.x)); maxX = Math.max(maxX, Math.ceil(dockSrc.x));
@@ -95,7 +121,7 @@ export async function renderMap(
   if (maxX < 0) throw new Error('empty map');
 
   // 2. Crop to content with padding, then scale up with nearest neighbour.
-  const pad = opts.padding ?? 6;
+  const pad = opts.padding ?? 14;
   minX = Math.max(0, minX - pad); minY = Math.max(0, minY - pad);
   maxX = Math.min(width - 1, maxX + pad); maxY = Math.min(height - 1, maxY + pad);
   const cw = maxX - minX + 1, ch = maxY - minY + 1;
@@ -127,6 +153,18 @@ export async function renderMap(
       }
     }
     dock = { x: Math.round(cx), y: Math.round(cy) };
+  }
+
+  // Rounded corners, like a card.
+  const radius = Math.round(Math.min(ow, oh) * 0.06);
+  for (let y = 0; y < radius; y++) {
+    for (let x = 0; x < radius; x++) {
+      if (Math.hypot(radius - x - 0.5, radius - y - 0.5) <= radius) continue;
+      out[y * ow + x] = CLEAR;
+      out[y * ow + (ow - 1 - x)] = CLEAR;
+      out[(oh - 1 - y) * ow + x] = CLEAR;
+      out[(oh - 1 - y) * ow + (ow - 1 - x)] = CLEAR;
+    }
   }
 
   const known = freeCount + cleanedCount;

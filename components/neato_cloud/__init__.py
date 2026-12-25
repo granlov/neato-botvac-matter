@@ -106,7 +106,7 @@ async def to_code(config):
     cv.Schema(
         {
             cv.GenerateID(): cv.use_id(NeatoCloud),
-            cv.Required("type"): cv.templatable(cv.one_of("error", "low_battery", "done", lower=True)),
+            cv.Required("type"): cv.templatable(cv.one_of("error", "low_battery", "done", "session", lower=True)),
             cv.Optional("code"): cv.templatable(cv.string),
             cv.Optional("text"): cv.templatable(cv.string),
             cv.Optional("value"): cv.templatable(cv.int_),

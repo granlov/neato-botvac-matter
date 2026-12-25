@@ -349,7 +349,7 @@ void NeatoCloud::send_event(const std::string &type, const std::string &code, co
   if (!text.empty())
     json += ",\"text\":\"" + json_escape(text.substr(0, 120)) + "\"";
   if (value >= 0)
-    json += std::string(",\"") + (type == "done" ? "minutes" : "percent") + "\":" + std::to_string(value);
+    json += std::string(",\"") + (type == "low_battery" ? "percent" : "minutes") + "\":" + std::to_string(value);
   json += "}";
   ESP_LOGI(TAG, "Event: %s", json.c_str());
   {
