@@ -51,11 +51,29 @@ def main() -> None:
     ap.add_argument("--serial", default="OPS00000-000000000000")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--hours-ago", type=float, default=0, help="när städningen slutade")
+    ap.add_argument("--noisy", action="store_true", help="brus som i en riktig SLAM-karta")
     args = ap.parse_args()
     rnd = random.Random(args.seed)
 
     floor = Image.new("L", (W, H), UNKNOWN)
     rooms = floor_plan(ImageDraw.Draw(floor))
+
+    if args.noisy:
+        # Riktiga kartor är ojämna: brusiga väggkanter, stolsben, okända fläckar.
+        fp = floor.load()
+        for _ in range(2500):
+            x, y = rnd.randrange(1, W - 1), rnd.randrange(1, H - 1)
+            if fp[x, y] == WALL and any(fp[x + dx, y + dy] == FREE for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                fp[x + rnd.choice((-1, 1)), y] = WALL if rnd.random() < 0.6 else FREE
+        fd = ImageDraw.Draw(floor)
+        for _ in range(14):
+            x, y = rnd.randrange(40, W - 40), rnd.randrange(40, H - 40)
+            if fp[x, y] == FREE:
+                fd.ellipse((x, y, x + 3, y + 3), fill=WALL)
+        for _ in range(6):
+            x, y = rnd.randrange(40, W - 40), rnd.randrange(40, H - 40)
+            if fp[x, y] == FREE:
+                fd.ellipse((x, y, x + rnd.randrange(6, 16), y + rnd.randrange(6, 16)), fill=UNKNOWN)
 
     run = Image.new("L", (W, H), 128)
     rd = ImageDraw.Draw(run)

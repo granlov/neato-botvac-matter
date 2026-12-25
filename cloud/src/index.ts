@@ -10,7 +10,8 @@
 
 import { verifyAccess } from './access';
 import { noticeFor, parseEvent } from './events';
-import { ICON_SVG, mergeHistory, renderPage, type RunRow, type SessionRow } from './page';
+import { APP_JS } from './app-js';
+import { ICON_SVG, mergeHistory, renderPage, renderRunPage, type RunRow, type SessionRow } from './page';
 import { renderMap } from './render';
 import { parseRobotUpload } from './upload';
 
@@ -33,6 +34,8 @@ const KEEP_RUNS = 365;
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+
+const CSP = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self'";
 
 const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
@@ -207,6 +210,8 @@ export default {
 
     if (url.pathname === '/api/upload' && req.method === 'POST') return handleUpload(req, env, ctx);
     if (url.pathname === '/api/event' && req.method === 'POST') return handleEvent(req, env, ctx);
+    if (url.pathname === '/app.js')
+      return new Response(APP_JS, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=300' } });
     if (url.pathname === '/icon.svg')
       return new Response(ICON_SVG, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400' } });
 
@@ -221,8 +226,32 @@ export default {
       ]);
       return new Response(renderPage(mergeHistory(runs.results, sessions.results).slice(0, 60)), {
         headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
-          'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'", ...SECURITY_HEADERS },
+          'content-security-policy': CSP, ...SECURITY_HEADERS },
       });
+    }
+
+    const detail = url.pathname.match(/^\/run\/([^/]+)$/);
+    if (detail) {
+      const id = decodeURIComponent(detail[1]);
+      const row = await env.DB.prepare('SELECT id, received_at, started_at, ended_at, coverage FROM runs WHERE id = ?').bind(id).first<RunRow>();
+      if (!row) return new Response('Hittades inte', { status: 404 });
+      const near = await env.DB.prepare('SELECT ended_at, minutes FROM sessions WHERE ended_at BETWEEN ? AND ?')
+        .bind((row.ended_at ?? row.received_at) - 20 * 60_000, (row.ended_at ?? row.received_at) + 20 * 60_000).all<SessionRow>();
+      const [entry] = mergeHistory([row], near.results);
+      return new Response(renderRunPage(entry), {
+        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': CSP, ...SECURITY_HEADERS },
+      });
+    }
+
+    // The robot's own map images, for the browser to draw.
+    const raw = url.pathname.match(/^\/runs\/([^/]+)\/(floor|run)\.png$/);
+    if (raw) {
+      const col = raw[2] === 'floor' ? 'floor_png' : 'run_png';
+      const row = await env.DB.prepare(`SELECT ${col} AS png FROM runs WHERE id = ?`)
+        .bind(decodeURIComponent(raw[1])).first<{ png: ArrayBuffer | number[] | null }>();
+      if (!row?.png) return new Response('Hittades inte', { status: 404 });
+      const png = row.png instanceof ArrayBuffer ? new Uint8Array(row.png) : Uint8Array.from(row.png);
+      return new Response(png, { headers: { 'content-type': 'image/png', 'cache-control': 'private, max-age=31536000, immutable', ...SECURITY_HEADERS } });
     }
 
     const m = url.pathname.match(/^\/runs\/([^/]+)\.png$/);
