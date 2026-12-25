@@ -1,5 +1,6 @@
 # Vår byggkonfiguration: Neato Botvac Connected (gen2) + Seeed XIAO ESP32S3.
-# Stift: D0 = GPIO1 (ESP TX -> robot RX), D1 = GPIO2 (ESP RX <- robot TX).
+# Stift: D1 = GPIO2 (ESP TX -> robot RX), D0 = GPIO1 (ESP RX <- robot TX).
+# (Bytta 2026-12-25: robotens ytor visade sig spegelvända mot fangs bild.)
 # GPIO1/2 är inga strapping-stift och används inte av ROM-loggen vid uppstart.
 substitutions:
   name: neato-vacuum
@@ -12,8 +13,8 @@ packages:
   board: !include ../boards/esp32s3.yaml
   pins:
     substitutions:
-      uart_tx: "1"
-      uart_rx: "2"
+      uart_tx: "2"
+      uart_rx: "1"
   flash:
     esp32:
       flash_size: 8MB
