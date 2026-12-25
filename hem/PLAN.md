@@ -18,6 +18,8 @@ En sak i taget, i den här ordningen. Bocka av när det är klart och testat.
 
 ## Väntar på hårdvara eller test
 
+- [ ] **Notisbilden i samma mjuka stil som sidan**: när kartorna fungerar. Måste rymmas i Workers gratis-CPU (kantutjämning tog cirka 50 ms i ett första försök, för mycket).
+
 6. [ ] **Kartor**: robotens wifi-antenn (U.FL, 2,4 + 5 GHz) och DNS-raden i EdgeRouter (se README). Koden är klar.
 7. [ ] **Högtalare**: byte (8 Ω, 1–2 W).
 8. [ ] **Riktig "docka"**: kräver test med roboten igång.
