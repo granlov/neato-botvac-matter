@@ -4,7 +4,7 @@
 
 **Text:**
 
-I got a `robotic_vacuum_cleaner` endpoint working in Apple Home (Apple TV hub) on an ESP32-S3, driving an old Neato over UART. Start, pause, return, clean modes and battery work. Thanks for esphome-matter!
+I got a `robotic_vacuum_cleaner` endpoint working in Apple Home (iOS 27.3.1, Apple TV hub) on an ESP32-S3, driving an old Neato over UART. Start, pause, return, clean modes and battery work. Thanks for esphome-matter!
 
 Two things I had to work around, in case they help:
 
