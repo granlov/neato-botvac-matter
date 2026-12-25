@@ -25,6 +25,8 @@ const ERRORS: Record<string, { title: string; message: string }> = {
   failed_to_find_dock: { title: 'Hittar inte laddstationen', message: 'Bär den till laddstationen.' },
   unable_to_complete: { title: 'Dammsugaren behöver hjälp', message: 'Den kunde inte städa klart.' },
   unable_to_start: { title: 'Dammsugaren kunde inte starta', message: 'Kolla att inget är i vägen.' },
+  battery_critical: { title: 'Batteriet är slut', message: 'Ställ dammsugaren på laddstationen.' },
+  laser: { title: 'Lasern behöver kollas', message: 'Kolla att inget sitter fast i tornet på toppen.' },
 };
 
 const clean = (s: unknown, max = 120) =>

@@ -15,6 +15,12 @@ describe('events', () => {
     expect(n.message).toBe('Roboten säger: Please clear my path');
   });
 
+  it('has texts for battery and laser errors', () => {
+    expect(noticeFor(parseEvent({ type: 'error', code: 'battery_critical' })!).title).toBe('Batteriet är slut');
+    expect(noticeFor(parseEvent({ type: 'error', code: 'laser' })!).title).toBe('Lasern behöver kollas');
+    expect(noticeFor(parseEvent({ type: 'error', code: 'other', text: 'felkod 286' })!).message).toBe('Roboten säger: felkod 286');
+  });
+
   it('formats low battery and done', () => {
     expect(noticeFor(parseEvent({ type: 'low_battery', percent: 12.4 })!).message).toContain('12 %');
     expect(noticeFor(parseEvent({ type: 'done', minutes: 42 })!).message).toContain('42 min');

@@ -213,23 +213,48 @@ text_sensor:
           static std::string last;
           if (x == last) return;
           last = x;
-          std::string e = x;
-          for (auto &c : e) c = tolower(c);
           using esphome::neato_matter::RvcError;
-          RvcError err;
-          const char *code;
-          if (e.empty() || e.find("no error") != std::string::npos) { err = RvcError::NONE; code = ""; }
-          else if (e.find("stuck") != std::string::npos || e.find("wheel") != std::string::npos ||
-                   e.find("brush") != std::string::npos || e.find("bumper") != std::string::npos ||
-                   e.find("path") != std::string::npos) { err = RvcError::STUCK; code = "stuck"; }
-          else if (e.find("bin") != std::string::npos && e.find("full") != std::string::npos)
-            { err = RvcError::DUST_BIN_FULL; code = "dust_bin_full"; }
-          else if (e.find("bin") != std::string::npos) { err = RvcError::DUST_BIN_MISSING; code = "dust_bin_missing"; }
-          else if (e.find("base") != std::string::npos || e.find("dock") != std::string::npos)
-            { err = RvcError::FAILED_TO_FIND_DOCK; code = "failed_to_find_dock"; }
-          else { err = RvcError::UNABLE_TO_COMPLETE; code = "other"; }
+          RvcError err = RvcError::NONE;
+          const char *code = "";
+          // Gen2 sends a number ("239 - "). Codes from fang's
+          // research/all_errors_alerts_states.3.2.0.md; 200-226 are alerts.
+          int n = atoi(x.c_str());
+          bool running = id(rvc).is_running();
+          if (n >= 227) {
+            switch (n) {
+              case 232: break;                                   // dust bin emptied: info
+              case 233: err = RvcError::DUST_BIN_MISSING; code = "dust_bin_missing"; break;
+              case 234: err = RvcError::DUST_BIN_FULL; code = "dust_bin_full"; break;
+              case 236: case 271: err = RvcError::FAILED_TO_FIND_DOCK; code = "failed_to_find_dock"; break;
+              case 239:                                          // picked up: only a problem while cleaning
+                if (running) { err = RvcError::STUCK; code = "stuck"; }
+                break;
+              case 238: case 241: case 242: case 247: case 248: case 249: case 250:
+              case 262: case 263: case 265: case 266: case 267: case 268: case 269: case 270:
+              case 272: case 287: case 288: case 289: case 291:
+                err = RvcError::STUCK; code = "stuck"; break;
+              case 251: case 253: err = RvcError::UNABLE_TO_COMPLETE; code = "battery_critical"; break;
+              case 243: case 244: case 245: case 246: case 290:
+                err = RvcError::UNABLE_TO_COMPLETE; code = "laser"; break;
+              default: err = RvcError::UNABLE_TO_COMPLETE; code = "other"; break;
+            }
+          } else if (n == 0) {
+            // Text errors (other firmware): fall back to keywords.
+            std::string e = x;
+            for (auto &c : e) c = tolower(c);
+            if (e.empty() || e.find("no error") != std::string::npos) {}
+            else if (e.find("bin") != std::string::npos && e.find("full") != std::string::npos)
+              { err = RvcError::DUST_BIN_FULL; code = "dust_bin_full"; }
+            else if (e.find("bin") != std::string::npos) { err = RvcError::DUST_BIN_MISSING; code = "dust_bin_missing"; }
+            else if (e.find("base") != std::string::npos || e.find("dock") != std::string::npos)
+              { err = RvcError::FAILED_TO_FIND_DOCK; code = "failed_to_find_dock"; }
+            else { err = RvcError::STUCK; code = "stuck"; }
+          }
           id(rvc).report_error(err);
-          if (err != RvcError::NONE) id(cloud).send_event("error", code, x, -1);
+          if (err != RvcError::NONE) {
+            std::string text = n > 0 ? "felkod " + std::to_string(n) : x;
+            id(cloud).send_event("error", code, text, -1);
+          }
   - platform: wifi_info
     ssid:
       name: "Wifi-nät"
