@@ -59,7 +59,8 @@ Roboten laddar upp sin karta till Neatos moln efter varje städning. Vi pekar om
 - Bygga firmware: `cd config/hem && IDF_PY_BUILD_JOBS=2 esphome compile neato-s3-matter.yaml` (fler jobb kraschar kompilatorn på Mini:n).
 - Certifikat för ESP32:n: `hem/tools/make_cert.sh` (nyckeln checkas aldrig in).
 - Uppdatera ESP32:n trådlöst: `curl -F "update=@.esphome/build/neato-vacuum/build/firmware.ota.bin" http://192.168.2.119/update`.
-- Låtsasrobot: `python3 hem/tools/fake_robot_map.py /tmp/k.tar.gz && python3 hem/tools/mock_robot.py 192.168.2.119 /tmp/k.tar.gz`.
+- Låtsasrobot (moln-uppladdning): `python3 hem/tools/fake_robot_map.py /tmp/k.tar.gz && python3 hem/tools/mock_robot.py 192.168.2.119 /tmp/k.tar.gz`.
+- Fjärrkontroll + live-karta, test utan robot: `python3 hem/tools/mock_esp.py &` och `python3 hem/tools/remote_server.py --esp http://127.0.0.1:8123 --kor-pa-riktigt`, öppna sedan `http://127.0.0.1:8080`. Mot riktiga roboten: `python3 hem/tools/remote_server.py --esp http://192.168.2.119 --kor-pa-riktigt` (utan flaggan går bara kartan, körning är spärrad).
 - Molnet: `cd cloud && npm test && npx wrangler deploy` (hemligheter: `DEVICE_TOKEN`, `NTFY_TOPIC`).
 - Ändras Matter-funktionerna måste dammsugaren tas bort och läggas till i Hem igen (knappen *Matter: fabriksåterställ*, kod 1138-960-2750).
 
