@@ -3,6 +3,7 @@
 #include "esphome/core/log.h"
 
 #include <esp_matter.h>
+#include <esp_matter_identify.h>
 #include <app-common/zap-generated/cluster-objects.h>
 #include <app/clusters/mode-base-server/mode-base-server.h>
 #include <app/clusters/operational-state-server/CodegenIntegration.h>
@@ -174,12 +175,22 @@ class OpStateDelegate : public RvcOperationalState::Delegate {
   };
 };
 
+// Apple Home's "Play sound" sends Identify. esphome-matter creates the node
+// without an identification callback, so register one here.
+static esp_err_t identification_cb(esp_matter::identification::callback_type_t type, uint16_t endpoint_id,
+                                   uint8_t effect_id, uint8_t effect_variant, void *priv_data) {
+  if (g_parent != nullptr && (type == esp_matter::identification::START || type == esp_matter::identification::EFFECT))
+    g_parent->queue_command(CMD_IDENTIFY);
+  return ESP_OK;
+}
+
 static RunModeDelegate run_mode_delegate;
 static CleanModeDelegate clean_mode_delegate;
 static OpStateDelegate op_state_delegate;
 
 void NeatoMatter::setup() {
   g_parent = this;
+  esp_matter::identification::set_callback(&identification_cb);
   chip::DeviceLayer::PlatformMgr().LockChipStack();
   bool ok = true;
 
@@ -240,6 +251,8 @@ void NeatoMatter::loop() {
     this->resume_trigger_.trigger();
   if (pending & CMD_GO_HOME)
     this->go_home_trigger_.trigger();
+  if (pending & CMD_IDENTIFY)
+    this->identify_trigger_.trigger();
 }
 
 void NeatoMatter::set_state(RvcState state) {

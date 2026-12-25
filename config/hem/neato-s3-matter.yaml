@@ -27,14 +27,6 @@ matter:
           - rechargeable
       clusters:
         rvc_clean_mode:
-      on_attribute:
-        # Apple Hems "Spela ljud" skickar Identify; låt roboten pipa.
-        identify.identify_time:
-          - if:
-              condition:
-                lambda: 'return value > 0;'
-              then:
-                - uart.write: "PlaySound SoundId 2 \n"
 
 # Robotens egen karta: ESP32:n svarar i stället för Neatos moln (kräver att
 # routern pekar *.neatocloud.com hit) och skickar kartan vidare till Cloudflare.
@@ -68,6 +60,9 @@ neato_matter:
     - uart.write: "SetButton down \n"
     - delay: 1250ms
     - uart.write: "SetButton soft \n"
+  on_identify:
+    # Apple Hems "Spela ljud": samma pip som fangs "Locate Robot".
+    - uart.write: "PlaySound SoundId 2 \n"
   on_clean_mode:
     - if:
         condition:
@@ -96,11 +91,16 @@ sensor:
     on_value:
       - neato_matter.set_battery:
           percent: !lambda 'return x;'
-          charging: !lambda 'return id(chargerChargingActive).state;'
+          charging: !lambda 'return id(chargerChargingActive).state || id(chargerExtPwrPresent).state;'
           external_power: !lambda 'return id(chargerExtPwrPresent).state;'
 
 binary_sensor:
   - id: !extend chargerChargingActive
+    on_state:
+      - neato_matter.set_battery:
+          percent: !lambda 'return id(chargerFuelPercent).state;'
+          charging: !lambda 'return id(chargerChargingActive).state || id(chargerExtPwrPresent).state;'
+          external_power: !lambda 'return id(chargerExtPwrPresent).state;'
     on_press:
       - neato_matter.set_state:
           state: charging
@@ -112,6 +112,11 @@ binary_sensor:
             - neato_matter.set_state:
                 state: docked
   - id: !extend chargerExtPwrPresent
+    on_state:
+      - neato_matter.set_battery:
+          percent: !lambda 'return id(chargerFuelPercent).state;'
+          charging: !lambda 'return id(chargerChargingActive).state || id(chargerExtPwrPresent).state;'
+          external_power: !lambda 'return id(chargerExtPwrPresent).state;'
     on_press:
       - if:
           condition:

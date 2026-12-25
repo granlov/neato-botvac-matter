@@ -23,6 +23,7 @@ CONF_ON_PAUSE = "on_pause"
 CONF_ON_RESUME = "on_resume"
 CONF_ON_GO_HOME = "on_go_home"
 CONF_ON_CLEAN_MODE = "on_clean_mode"
+CONF_ON_IDENTIFY = "on_identify"
 CONF_STATE = "state"
 CONF_ERROR = "error"
 CONF_MODE = "mode"
@@ -73,6 +74,7 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_ON_RESUME): automation.validate_automation(single=True),
         cv.Optional(CONF_ON_GO_HOME): automation.validate_automation(single=True),
         cv.Optional(CONF_ON_CLEAN_MODE): automation.validate_automation(single=True),
+        cv.Optional(CONF_ON_IDENTIFY): automation.validate_automation(single=True),
     }
 ).extend(cv.COMPONENT_SCHEMA)
 
@@ -82,6 +84,7 @@ _SIMPLE_TRIGGERS = {
     CONF_ON_PAUSE: "get_pause_trigger",
     CONF_ON_RESUME: "get_resume_trigger",
     CONF_ON_GO_HOME: "get_go_home_trigger",
+    CONF_ON_IDENTIFY: "get_identify_trigger",
 }
 
 
