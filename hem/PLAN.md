@@ -53,6 +53,9 @@ Blind satsvis körning är ineffektiv och ger rörig karta i möblerade/snedvink
 - Då styr man med återkoppling (löser fastkörning) och ser kartan växa. Grund för hela app-visionen (#16).
 - Väggföljning kan sedan köras automatiskt OVANPÅ samma drive-lager.
 
+### Renaste kartan: stillastaende i mitten (2026-12-25)
+Stå still mitt i rummet och ta många varv (lidar_center_scan.py) -> ingen drift -> ren 360°-karta (hem/demo/karta-mitt.png, 291/360 grader). Slår all körning. För hela huset: flera sådana mittpunkter per rum, hopsydda. Driva behövs bara för att nå varje rums mitt.
+
 ## Klart
 
 - [x] Apple Hem via Matter: start, paus, Tyst/Turbo, återvänd, batteri och laddning (snabbt), fel, "Spela ljud" blinkar.
