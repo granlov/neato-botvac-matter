@@ -33,7 +33,7 @@ ALLOW_DRIVE = False
 # Riktig robot behöver tid på sig att svara; mock svarar direkt. REMOTE_FAST=1
 # kortar väntetiderna för test mot mock_esp.py.
 FAST = os.environ.get("REMOTE_FAST") == "1"
-T_SCAN = 0.15 if FAST else 2.6
+T_SCAN = 0.15 if FAST else 3.3
 T_ODO = 0.1 if FAST else 0.9
 T_CHG = 0.1 if FAST else 0.5
 
@@ -46,18 +46,34 @@ def esp_send(cmd):
     urllib.request.urlopen(urllib.request.Request(u, data=b"", method="POST"), timeout=5).read()
 
 
+def _unescape(s):
+    return s.replace("\\r", "\n").replace("\\n", "\n").replace('\\"', '"').replace("\\\\", "\\")
+
+
 def esp_reply():
     u = ESP + "/text_sensor/" + urllib.parse.quote("Last reply")
     raw = urllib.request.urlopen(u, timeout=6).read().decode("utf-8", "replace")
     try:
-        return json.loads(raw).get("state", "")
+        o = json.loads(raw)
+        return o.get("state") or o.get("value") or ""
     except Exception:
-        i = raw.find('"state":"')
-        if i < 0:
-            return raw
-        s = raw[i + 9:]
-        j = s.rfind('"}')
-        return (s[:j] if j > 0 else s).replace("\\r", "\n").replace("\\n", "\n")
+        # ESP:ns webbserver kapar stora svar (~5 kB), så "state" kan saknas och
+        # bara "value" (som kommer först) finns kvar — och nyrader kan vara
+        # antingen råa eller escapade. Plocka value i första hand, tåla kap.
+        for key in ('"value":"', '"state":"'):
+            i = raw.find(key)
+            if i < 0:
+                continue
+            frag = raw[i + len(key):]
+            e = frag.find('","')
+            if e >= 0:
+                frag = frag[:e]
+            else:
+                e = frag.rfind('"}')
+                if e >= 0:
+                    frag = frag[:e]
+            return _unescape(frag)
+        return raw
 
 
 def parse_encoders(text):
@@ -109,17 +125,35 @@ def parse_scan(text):
 def do_scan():
     esp_send("GetLDSScan")
     time.sleep(T_SCAN)
-    return parse_scan(esp_reply())
+    pts = parse_scan(esp_reply())
+    if len(pts) < 20:               # svaret hann inte fram, ge det en chans till
+        time.sleep(1.4)
+        pts = parse_scan(esp_reply())
+    return pts
 
 
-def parse_charger(text):
-    out = {"battery": None, "docked": None}
-    m = re.search(r"FuelPercent\s*[,:=]\s*(\d+)", text)
-    if m:
-        out["battery"] = int(m.group(1))
-    m = re.search(r"ExtPwrPresent\s*[,:=]\s*(\d+)", text)
-    if m:
-        out["docked"] = bool(int(m.group(1)))
+def read_entity(kind, name):
+    """Läs en ESPHome-entitet direkt (JSON), t.ex. kind='sensor', name='Fuel Percent'."""
+    try:
+        url = ESP + "/" + kind + "/" + urllib.parse.quote(name)
+        raw = urllib.request.urlopen(url, timeout=4).read().decode("utf-8", "replace")
+        return json.loads(raw)
+    except Exception:
+        return None
+
+
+def read_status():
+    """Batteri/dock/fel från ESP:ns egna entiteter (GetCharger filtreras bort från Last reply)."""
+    out = {"battery": None, "docked": None, "error": None}
+    f = read_entity("sensor", "Fuel Percent")
+    if f and isinstance(f.get("value"), (int, float)):
+        out["battery"] = round(f["value"])
+    e = read_entity("binary_sensor", "Ext Power Present")
+    if e is not None and "value" in e:
+        out["docked"] = bool(e["value"])
+    er = read_entity("text_sensor", "Robot Error")
+    if er:
+        out["error"] = er.get("value")
     return out
 
 
@@ -173,11 +207,12 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 update_pose()
                 pts = do_scan()
-                ch = parse_charger(_charger_text())
+                ch = read_status()
                 self._json({"ok": True, "pose": {"x": POSE["x"], "y": POSE["y"],
                             "th_deg": math.degrees(POSE["th"])},
                             "points": pts, "front_min": front_min(pts),
-                            "battery": ch["battery"], "docked": ch["docked"]})
+                            "battery": ch["battery"], "docked": ch["docked"],
+                            "error": ch["error"]})
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, 502)
         else:
@@ -212,9 +247,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": True})
             elif p == "/api/lds":
                 on = bool(body.get("on", True))
-                esp_send("TestMode On")
-                time.sleep(0.3)
-                esp_send("SetLDSRotation On" if on else "SetLDSRotation Off")
+                if on:
+                    esp_send("TestMode On")
+                    time.sleep(0.3)
+                    esp_send("SetLDSRotation On")
+                else:
+                    esp_send("SetLDSRotation Off")
+                    time.sleep(0.3)
+                    esp_send("TestMode Off")   # tillbaka till normalt läge (Matter/laddning)
                 self._json({"ok": True})
             else:
                 self.send_response(404)
