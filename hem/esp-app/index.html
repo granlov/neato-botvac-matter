@@ -122,22 +122,52 @@ function parseEnc(t){
   return (l && r) ? [+l[1], +r[1]] : null;
 }
 
-async function updatePose(){
-  await espSend("GetMotors"); await sleep(900);
-  const enc = parseEnc(await espReply());
-  if (!enc) return;
-  if (lastEnc){
-    const dc = ((enc[0]-lastEnc[0]) + (enc[1]-lastEnc[1])) / 2;
-    const dth = ((enc[0]-lastEnc[0]) - (enc[1]-lastEnc[1])) / WHEELBASE;
-    pose.th += dth; pose.x += dc*Math.sin(pose.th); pose.y += dc*Math.cos(pose.th);
+// Alla seriekommandon (scan, drive, encoder) koras ETT i taget. "Last reply"
+// haller bara det SENASTE kommandots svar, sa tva samtidiga kommandon skulle
+// skriva over varandra. Mutexen garanterar ocksa att roboten star still under
+// en scan (ingen drive hinner emellan) -> scan-punkterna hamnar pa ratt pose.
+let serialLock = Promise.resolve();
+function withSerial(fn){
+  const run = serialLock.then(fn);
+  serialLock = run.then(()=>{}, ()=>{});
+  return run;
+}
+// Las hjulens encoder-position. Anropas bara inifran en redan last mutex.
+async function readEnc(){
+  await espSend("GetMotors"); await sleep(500);
+  return parseEnc(await espReply());
+}
+// Vanta tills hjulen slutat rora sig (robust mot okand hastighetsenhet) och
+// returnera slutpositionen.
+async function settleMove(){
+  await sleep(400);
+  let prev = null;
+  for (let i=0;i<16;i++){
+    const e = await readEnc();
+    if (e){
+      if (prev && Math.abs(e[0]-prev[0])<2 && Math.abs(e[1]-prev[1])<2) return e;
+      prev = e;
+    }
+    await sleep(300);
   }
-  lastEnc = enc;
+  return prev;
+}
+// Rakna upp posen fran ett encoder-delta (mittpunkts-heading for svangar).
+function integrate(enc){
+  if (enc && lastEnc){
+    const dL = enc[0]-lastEnc[0], dR = enc[1]-lastEnc[1];
+    const dc = (dL+dR)/2, dth = (dL-dR)/WHEELBASE, mid = pose.th + dth/2;
+    pose.th += dth; pose.x += dc*Math.sin(mid); pose.y += dc*Math.cos(mid);
+  }
+  if (enc) lastEnc = enc;
 }
 async function doScan(){
-  await espSend("GetLDSScan"); await sleep(3300);
-  let pts = parseScan(await espReply());
-  if (pts.length < 20){ await sleep(1400); pts = parseScan(await espReply()); }
-  return pts;
+  return withSerial(async ()=>{
+    await espSend("GetLDSScan"); await sleep(3300);
+    let pts = parseScan(await espReply());
+    if (pts.length < 20){ await sleep(1400); pts = parseScan(await espReply()); }
+    return pts;
+  });
 }
 async function readStatus(){
   const f = await entity("sensor","Fuel Percent");
@@ -182,7 +212,6 @@ async function loop(){
   if (running) return; running = true;
   while (!stopLoop && live){
     try{
-      await updatePose();
       latest = await doScan();
       for (const [a,d] of latest){ if (d>0 && d<4500) allPts.push(world(a,d)); }
       if (allPts.length>60000) allPts = allPts.slice(-45000);
@@ -196,26 +225,42 @@ async function loop(){
   running = false;
 }
 
+let halt = false;
 async function drive(kind){
+  halt = false;                       // ny avsikt (koras direkt vid klick)
   let l=0,r=0;
   if(kind=="fwd"){l=FWD;r=FWD;} else if(kind=="back"){l=-FWD;r=-FWD;}
   else if(kind=="left"){l=-TURN;r=TURN;} else if(kind=="right"){l=TURN;r=-TURN;}
-  try{ await espSend(`SetMotor LWheelDist ${l} RWheelDist ${r} Speed ${SPEED}`); }catch(e){}
+  try{
+    await withSerial(async ()=>{
+      if (halt) return;               // STOPP trycktes efter att detta koades
+      await espSend(`SetMotor LWheelDist ${l} RWheelDist ${r} Speed ${SPEED}`);
+      integrate(await settleMove());  // vanta tills roboten stannat, uppdatera posen
+    });
+  }catch(e){}
+  draw();
 }
 
 document.querySelectorAll("[data-drive]").forEach(b=>b.addEventListener("click",()=>drive(b.dataset.drive)));
-$("#stop").onclick = ()=>espSend("SetMotor LWheelDist 0 RWheelDist 0 Speed 0");
+// STOPP gar direkt forbi mutexen (sakerhet) och hoppar over kade korningar.
+$("#stop").onclick = ()=>{ halt = true; espSend("SetMotor LWheelDist 0 RWheelDist 0 Speed 0"); };
 $("#clear").onclick = ()=>{ allPts=[]; poseHist=[]; latest=[]; draw(); };
 $("#live").onclick = e=>{ live=!live; e.target.classList.toggle("on",live); if(live) loop(); };
 $("#done").onclick = async ()=>{
-  live=false; $("#live").classList.remove("on");
-  await espSend("SetLDSRotation Off"); await sleep(400); await espSend("TestMode Off");
+  live=false; $("#live").classList.remove("on"); halt=true;
+  await withSerial(async ()=>{
+    await espSend("SetLDSRotation Off"); await sleep(400); await espSend("TestMode Off");
+  });
   setLink(false); $("#linktext").textContent="avslutad";
 };
 window.addEventListener("resize",draw);
 
 (async ()=>{
-  await espSend("TestMode On"); await sleep(400); await espSend("SetLDSRotation On");
+  await withSerial(async ()=>{
+    await espSend("TestMode On"); await sleep(400); await espSend("SetLDSRotation On");
+    await sleep(400);
+    lastEnc = await readEnc();   // encoder-baslinje sa forsta korningens delta blir ratt
+  });
   loop();
 })();
 </script>
