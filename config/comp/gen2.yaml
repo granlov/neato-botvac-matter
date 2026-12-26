@@ -159,7 +159,7 @@ uart:
   baud_rate: 115200
   tx_pin: ${uart_tx}
   rx_pin: ${uart_rx}
-  rx_buffer_size: 2048
+  rx_buffer_size: 8192
   debug:
     dummy_receiver: true
     direction: RX
@@ -213,6 +213,11 @@ uart:
 
 
           ESP_LOGI("uart_parser", "COMMAND: %s", command.c_str());
+
+          // Diagnostics: keep the robot's raw reply to anything but the
+          // frequent polls, so commands sent by hand can be read back.
+          if (command.rfind("GetErr", 0) != 0 && command.rfind("GetCharger", 0) != 0)
+            id(lastReply).publish_state(str.substr(0, 8000));
           // ---- OPTIONAL: print each line for debugging ----
           for (auto &line : lines) {
             std::vector<uint8_t> v(line.begin(), line.end());
@@ -533,6 +538,11 @@ binary_sensor:
 
 
 text_sensor:
+  - platform: template
+    id: lastReply
+    name: "Last reply"
+    entity_category: "diagnostic"
+
   - platform: template
     id: nbs_time_text
     name: "NBS Time"
