@@ -10,10 +10,17 @@ external_components:
   - source:
       type: local
       path: ../../components
-    components: [neato_matter, neato_cloud]
+    components: [neato_matter, neato_cloud, neato_page]
 
 network:
   enable_ipv6: true
+
+# Kör-manuellt-sidan serveras direkt av ESP:n på http://<robot>/manuell.
+# Ren klientsida som pratar med robotens egna web_server-endpoints (samma
+# ursprung, inga CORS), så ingen separat server behövs.
+neato_page:
+  path: /manuell
+  file: ../../hem/esp-app/index.html
 
 matter:
   vendor_name: "Hemma"
