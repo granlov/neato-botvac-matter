@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Koncept 2 – Hem-bricka</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#0a84ff}a:hover{color:#006fe6}
+h1{margin:0}
+.scr{background:#f6f7f9;overflow:hidden;position:relative;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;color:#1c1c1e}
+.bez{background:#0b0c0e;box-shadow:0 30px 60px rgba(20,24,40,.22)}
+.ic{display:block}
+.rowlbl{font-size:13px;color:#8a8f98;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.seg{display:flex;background:#eceef2;border-radius:14px;padding:4px}
+.seg button{flex:1;border:none;background:none;border-radius:11px;padding:10px 0;font-size:14px;font-weight:600;color:#6b7280}
+.seg button.on{background:#fff;color:#1c1c1e;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.tile{background:#fff;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;border:1px solid #eceef2}
+.start{border:none;border-radius:18px;background:#34c759;color:#fff;font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:9px}
+</style>
+</helmet>
+
+<div style="width:1500px;height:1120px;box-sizing:border-box;background:#f4f5f7;padding:48px 48px 40px;display:flex;flex-direction:column;gap:22px">
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <h1 style="font-size:40px;letter-spacing:-.02em">Hem-bricka</h1>
+    <p style="margin:0;font-size:18px;color:#6b7280;max-width:900px">Så enkelt som ett tillbehör i Apple Hem. En stor bricka visar allt på en blick, en knapp startar. Inget att lära sig.</p>
+  </div>
+
+  <div style="flex:1;display:flex;gap:64px;justify-content:center;align-items:flex-start">
+
+    <!-- TELEFON -->
+    <div style="display:flex;flex-direction:column;align-items:center;gap:14px">
+      <div class="bez" style="width:384px;height:812px;border-radius:48px;padding:12px">
+        <div class="scr" style="width:360px;height:788px;border-radius:38px;display:flex;flex-direction:column;padding:22px 20px;box-sizing:border-box;gap:16px">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <div><div class="rowlbl">Hem</div><div style="font-size:24px;font-weight:700;letter-spacing:-.02em">Neaton</div></div>
+            <span style="font-size:13px;font-weight:700;color:#34c759;background:#e8f8ec;padding:7px 12px;border-radius:999px">Fulladdad</span>
+          </div>
+
+          <div style="background:#fff;border-radius:28px;border:1px solid #eceef2;padding:26px 20px;display:flex;flex-direction:column;align-items:center;gap:6px">
+            <svg width="208" height="208" viewBox="0 0 208 208">
+              <circle cx="104" cy="104" r="90" fill="none" stroke="#e9edf2" stroke-width="16"/>
+              <circle cx="104" cy="104" r="90" fill="none" stroke="#34c759" stroke-width="16" stroke-linecap="round" stroke-dasharray="565" stroke-dashoffset="113" transform="rotate(-90 104 104)"/>
+              <circle cx="104" cy="104" r="58" fill="#f2fbf4"/>
+              <circle cx="104" cy="110" r="30" fill="none" stroke="#1c1c1e" stroke-width="5"/>
+              <circle cx="104" cy="110" r="9" fill="#1c1c1e"/>
+              <rect x="86" y="70" width="36" height="12" rx="6" fill="#1c1c1e"/>
+            </svg>
+            <div style="font-size:30px;font-weight:800;letter-spacing:-.02em;margin-top:2px">80 %</div>
+            <div style="font-size:15px;color:#8a8f98">Redo att städa · klar på ~42 min</div>
+          </div>
+
+          <div class="seg"><button>Tyst</button><button class="on">Auto</button><button>Turbo</button></div>
+
+          <button class="start" style="height:62px">
+            <svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>Starta städning
+          </button>
+
+          <div style="display:flex;gap:12px">
+            <div class="tile" style="flex:1"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="1.8"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span style="font-size:14px;font-weight:600">Till docka</span></div>
+            <div class="tile" style="flex:1"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span style="font-size:14px;font-weight:600">Schema</span></div>
+            <div class="tile" style="flex:1"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M4 12h2M18 12h2M12 4v2M12 18v2"/></svg><span style="font-size:14px;font-weight:600">Punkt</span></div>
+          </div>
+        </div>
+      </div>
+      <div style="font-size:14px;color:#8a8f98;font-weight:600">Mobil</div>
+    </div>
+
+    <!-- SURFPLATTA -->
+    <div style="display:flex;flex-direction:column;align-items:center;gap:14px">
+      <div class="bez" style="width:644px;height:812px;border-radius:34px;padding:14px">
+        <div class="scr" style="width:616px;height:784px;border-radius:22px;padding:30px;box-sizing:border-box;display:flex;gap:26px">
+          <div style="flex:1.2;background:#fff;border-radius:28px;border:1px solid #eceef2;padding:30px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px">
+            <div class="rowlbl" style="align-self:flex-start">Neaton · Fulladdad</div>
+            <svg width="248" height="248" viewBox="0 0 208 208" style="margin-top:14px">
+              <circle cx="104" cy="104" r="90" fill="none" stroke="#e9edf2" stroke-width="16"/>
+              <circle cx="104" cy="104" r="90" fill="none" stroke="#34c759" stroke-width="16" stroke-linecap="round" stroke-dasharray="565" stroke-dashoffset="113" transform="rotate(-90 104 104)"/>
+              <circle cx="104" cy="104" r="58" fill="#f2fbf4"/>
+              <circle cx="104" cy="110" r="30" fill="none" stroke="#1c1c1e" stroke-width="5"/>
+              <circle cx="104" cy="110" r="9" fill="#1c1c1e"/>
+              <rect x="86" y="70" width="36" height="12" rx="6" fill="#1c1c1e"/>
+            </svg>
+            <div style="font-size:34px;font-weight:800;letter-spacing:-.02em;margin-top:8px">80 %</div>
+            <div style="font-size:16px;color:#8a8f98">Redo · klar på ~42 min</div>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;gap:16px">
+            <div><div class="rowlbl">Hem</div><div style="font-size:28px;font-weight:700;letter-spacing:-.02em">Neaton</div></div>
+            <div class="seg"><button>Tyst</button><button class="on">Auto</button><button>Turbo</button></div>
+            <button class="start" style="height:66px">
+              <svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>Starta städning
+            </button>
+            <div style="display:flex;flex-direction:column;gap:12px;flex:1">
+              <div class="tile" style="flex-direction:row;align-items:center;gap:14px"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="1.8"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span style="font-size:16px;font-weight:600;flex:1">Åk till docka</span></div>
+              <div class="tile" style="flex-direction:row;align-items:center;gap:14px"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span style="font-size:16px;font-weight:600;flex:1">Schema · vardagar 10:00</span></div>
+              <div class="tile" style="flex-direction:row;align-items:center;gap:14px"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M4 12h2M18 12h2M12 4v2M12 18v2"/></svg><span style="font-size:16px;font-weight:600;flex:1">Punktstädning</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="font-size:14px;color:#8a8f98;font-weight:600">Surfplatta</div>
+    </div>
+
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1500,"height":1120}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

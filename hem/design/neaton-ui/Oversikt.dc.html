@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Koncept 5 – Översikt</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#0a84ff}a:hover{color:#006fe6}
+h1{margin:0}
+.scr{overflow:hidden;position:relative;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;color:#1c1c1e;background:#f6f7f9}
+.bez{background:#0b0c0e;box-shadow:0 30px 60px rgba(20,24,40,.22)}
+.ic{display:block}
+.card{background:#fff;border:1px solid #eceef2;border-radius:20px;padding:18px}
+.ctitle{font-size:13px;color:#8a8f98;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:12px}
+.bar{flex:1;background:#dbe7ff;border-radius:6px 6px 3px 3px}
+.bar.hi{background:#0a84ff}
+.rumtag{display:flex;align-items:center;justify-content:space-between;padding:11px 13px;border-radius:13px;border:1px solid #eceef2;font-size:14px}
+</style>
+</helmet>
+
+<div style="width:1500px;height:1120px;box-sizing:border-box;background:#f4f5f7;padding:48px 48px 40px;display:flex;flex-direction:column;gap:22px">
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <h1 style="font-size:40px;letter-spacing:-.02em">Översikt</h1>
+    <p style="margin:0;font-size:18px;color:#6b7280;max-width:980px">Allt på en skärm: nästa städning, veckans aktivitet, underhåll och rummens status. Perfekt på surfplattan i köket.</p>
+  </div>
+
+  <div style="flex:1;display:flex;gap:64px;justify-content:center;align-items:flex-start">
+
+    <!-- TELEFON -->
+    <div style="display:flex;flex-direction:column;align-items:center;gap:14px">
+      <div class="bez" style="width:384px;height:812px;border-radius:48px;padding:12px">
+        <div class="scr" style="width:360px;height:788px;border-radius:38px;display:flex;flex-direction:column;padding:22px 18px;box-sizing:border-box;gap:13px">
+          <div style="display:flex;align-items:baseline;justify-content:space-between">
+            <div style="font-size:24px;font-weight:800;letter-spacing:-.02em">Översikt</div>
+            <div style="font-size:14px;color:#8a8f98">fredag 26 dec</div>
+          </div>
+
+          <div class="card" style="display:flex;align-items:center;gap:14px;padding:16px">
+            <div style="width:44px;height:44px;border-radius:13px;background:#eaf2ff;display:flex;align-items:center;justify-content:center"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+            <div style="flex:1"><div style="font-size:16px;font-weight:700">Nästa städning</div><div style="font-size:13px;color:#8a8f98">Imorgon 10:00 · hela våningen</div></div>
+            <button style="border:none;background:#0a84ff;color:#fff;font-size:14px;font-weight:700;border-radius:12px;padding:10px 14px">Starta nu</button>
+          </div>
+
+          <div class="card">
+            <div class="ctitle">Veckan</div>
+            <div style="display:flex;align-items:flex-end;gap:9px;height:84px">
+              <div class="bar" style="height:46%"></div><div class="bar" style="height:70%"></div><div class="bar" style="height:38%"></div><div class="bar hi" style="height:90%"></div><div class="bar" style="height:60%"></div><div class="bar" style="height:28%"></div><div class="bar" style="height:52%"></div>
+            </div>
+            <div style="display:flex;gap:9px;margin-top:7px;font-size:11px;color:#9aa0aa"><span style="flex:1;text-align:center">M</span><span style="flex:1;text-align:center">T</span><span style="flex:1;text-align:center">O</span><span style="flex:1;text-align:center">T</span><span style="flex:1;text-align:center">F</span><span style="flex:1;text-align:center">L</span><span style="flex:1;text-align:center">S</span></div>
+          </div>
+
+          <div class="card">
+            <div class="ctitle">Underhåll</div>
+            <div style="display:flex;gap:16px">
+              <div style="flex:1;display:flex;align-items:center;gap:10px">
+                <svg width="52" height="52" viewBox="0 0 52 52"><circle cx="26" cy="26" r="21" fill="none" stroke="#eef1f5" stroke-width="7"/><circle cx="26" cy="26" r="21" fill="none" stroke="#34c759" stroke-width="7" stroke-linecap="round" stroke-dasharray="132" stroke-dashoffset="40" transform="rotate(-90 26 26)"/></svg>
+                <div><div style="font-size:14px;font-weight:700">Borste</div><div style="font-size:12px;color:#8a8f98">70 % kvar</div></div>
+              </div>
+              <div style="flex:1;display:flex;align-items:center;gap:10px">
+                <svg width="52" height="52" viewBox="0 0 52 52"><circle cx="26" cy="26" r="21" fill="none" stroke="#eef1f5" stroke-width="7"/><circle cx="26" cy="26" r="21" fill="none" stroke="#ff9f0a" stroke-width="7" stroke-linecap="round" stroke-dasharray="132" stroke-dashoffset="79" transform="rotate(-90 26 26)"/></svg>
+                <div><div style="font-size:14px;font-weight:700">Filter</div><div style="font-size:12px;color:#ff9f0a">Byt snart</div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="flex:1">
+            <div class="ctitle">Rum</div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <div class="rumtag"><span style="font-weight:600">Kök</span><span style="color:#34c759;font-weight:600">rent idag</span></div>
+              <div class="rumtag"><span style="font-weight:600">Vardagsrum</span><span style="color:#8a8f98">2 dgr sen</span></div>
+              <div class="rumtag"><span style="font-weight:600">Hall</span><span style="color:#ff9f0a;font-weight:600">4 dgr sen</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="font-size:14px;color:#8a8f98;font-weight:600">Mobil</div>
+    </div>
+
+    <!-- SURFPLATTA -->
+    <div style="display:flex;flex-direction:column;align-items:center;gap:14px">
+      <div class="bez" style="width:644px;height:812px;border-radius:34px;padding:14px">
+        <div class="scr" style="width:616px;height:784px;border-radius:22px;padding:28px;box-sizing:border-box;display:flex;flex-direction:column;gap:18px">
+          <div style="display:flex;align-items:baseline;justify-content:space-between">
+            <div style="font-size:30px;font-weight:800;letter-spacing:-.02em">Översikt</div>
+            <div style="font-size:16px;color:#8a8f98">fredag 26 december</div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;flex:1">
+            <div class="card" style="grid-column:span 2;display:flex;align-items:center;gap:16px">
+              <div style="width:50px;height:50px;border-radius:14px;background:#eaf2ff;display:flex;align-items:center;justify-content:center"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+              <div style="flex:1"><div style="font-size:18px;font-weight:700">Nästa städning · imorgon 10:00</div><div style="font-size:14px;color:#8a8f98">Hela våningen · ca 42 min</div></div>
+              <button style="border:none;background:#0a84ff;color:#fff;font-size:15px;font-weight:700;border-radius:14px;padding:13px 20px">Starta nu</button>
+            </div>
+            <div class="card">
+              <div class="ctitle">Veckans aktivitet</div>
+              <div style="display:flex;align-items:flex-end;gap:11px;height:120px">
+                <div class="bar" style="height:46%"></div><div class="bar" style="height:70%"></div><div class="bar" style="height:38%"></div><div class="bar hi" style="height:90%"></div><div class="bar" style="height:60%"></div><div class="bar" style="height:28%"></div><div class="bar" style="height:52%"></div>
+              </div>
+              <div style="display:flex;gap:11px;margin-top:8px;font-size:12px;color:#9aa0aa"><span style="flex:1;text-align:center">M</span><span style="flex:1;text-align:center">T</span><span style="flex:1;text-align:center">O</span><span style="flex:1;text-align:center">T</span><span style="flex:1;text-align:center">F</span><span style="flex:1;text-align:center">L</span><span style="flex:1;text-align:center">S</span></div>
+            </div>
+            <div class="card">
+              <div class="ctitle">Underhåll</div>
+              <div style="display:flex;flex-direction:column;gap:14px">
+                <div style="display:flex;align-items:center;gap:12px">
+                  <svg width="56" height="56" viewBox="0 0 52 52"><circle cx="26" cy="26" r="21" fill="none" stroke="#eef1f5" stroke-width="7"/><circle cx="26" cy="26" r="21" fill="none" stroke="#34c759" stroke-width="7" stroke-linecap="round" stroke-dasharray="132" stroke-dashoffset="40" transform="rotate(-90 26 26)"/></svg>
+                  <div style="flex:1"><div style="font-size:15px;font-weight:700">Borste</div><div style="font-size:13px;color:#8a8f98">70 % kvar</div></div>
+                </div>
+                <div style="display:flex;align-items:center;gap:12px">
+                  <svg width="56" height="56" viewBox="0 0 52 52"><circle cx="26" cy="26" r="21" fill="none" stroke="#eef1f5" stroke-width="7"/><circle cx="26" cy="26" r="21" fill="none" stroke="#ff9f0a" stroke-width="7" stroke-linecap="round" stroke-dasharray="132" stroke-dashoffset="79" transform="rotate(-90 26 26)"/></svg>
+                  <div style="flex:1"><div style="font-size:15px;font-weight:700">Filter</div><div style="font-size:13px;color:#ff9f0a;font-weight:600">Byt snart</div></div>
+                </div>
+              </div>
+            </div>
+            <div class="card" style="grid-column:span 2">
+              <div class="ctitle">Rum</div>
+              <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+                <div class="rumtag" style="flex-direction:column;align-items:flex-start;gap:4px"><span style="font-weight:700">Kök</span><span style="color:#34c759;font-size:13px;font-weight:600">rent idag</span></div>
+                <div class="rumtag" style="flex-direction:column;align-items:flex-start;gap:4px"><span style="font-weight:700">Vardagsrum</span><span style="color:#8a8f98;font-size:13px">2 dgr sen</span></div>
+                <div class="rumtag" style="flex-direction:column;align-items:flex-start;gap:4px"><span style="font-weight:700">Hall</span><span style="color:#ff9f0a;font-size:13px;font-weight:600">4 dgr sen</span></div>
+                <div class="rumtag" style="flex-direction:column;align-items:flex-start;gap:4px"><span style="font-weight:700">Sovrum</span><span style="color:#8a8f98;font-size:13px">igår</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="font-size:14px;color:#8a8f98;font-weight:600">Surfplatta</div>
+    </div>
+
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1500,"height":1120}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

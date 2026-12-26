@@ -1,0 +1,21 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-12-26T07:00:00Z" },
+  "title": "Neaton – UI-koncept",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 1500, "h": 1120, "title": "1 · Karta först", "radius": 24 },
+    "Hembricka.dc.html": { "x": 1580, "y": 0, "w": 1500, "h": 1120, "title": "2 · Hem-bricka", "radius": 24 },
+    "Kompis.dc.html": { "x": 3160, "y": 0, "w": 1500, "h": 1120, "title": "3 · Neaton-kompis", "radius": 24 },
+    "Radar.dc.html": { "x": 4740, "y": 0, "w": 1500, "h": 1120, "title": "4 · Radar-styrning", "radius": 24 },
+    "Oversikt.dc.html": { "x": 6320, "y": 0, "w": 1500, "h": 1120, "title": "5 · Översikt", "radius": 24 },
+    "Prototyp.dc.html": { "x": 7900, "y": 0, "w": 900, "h": 1120, "title": "Klickbar prototyp (1 + 5)", "is_interactive": true, "radius": 24 }
+  },
+  "order": ["Main.dc.html", "Hembricka.dc.html", "Kompis.dc.html", "Radar.dc.html", "Oversikt.dc.html", "Prototyp.dc.html"],
+  "notes": {
+    "title": { "x": 0, "y": -300, "text": "Neaton · 5 UI-koncept", "kind": "title1", "maxW": 7820, "size": "xxl" },
+    "sub": { "x": 0, "y": -170, "text": "Designförslag för mobil + surfplatta, inspirerat av moderna robotdammsugare. Utan hänsyn till nuvarande tekniska begränsningar.", "w": 1500, "size": "m" }
+  },
+  "designSystems": []
+}
