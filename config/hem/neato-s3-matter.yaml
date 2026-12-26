@@ -22,6 +22,10 @@ neato_page:
   path: /manuell
   file: ../../hem/esp-app/index.html
 
+# Lagg en flytande lank till /manuell pa ESPHome-startsidan.
+web_server:
+  js_include: ../js/manuell-link.js
+
 matter:
   vendor_name: "Hemma"
   product_name: "Neato Botvac"
